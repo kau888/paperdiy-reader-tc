@@ -448,6 +448,11 @@ class GfxRenderer {
   // Helper for drawing rotated text (90 degrees clockwise, for side buttons)
   void drawTextRotated90CW(int fontId, int x, int y, const char* text, bool black = true,
                            EpdFontFamily::Style style = EpdFontFamily::REGULAR) const;
+  // Draws text top-to-bottom within a vertical column spanning [columnX, columnX + columnWidth).
+  // CJK/fullwidth glyphs stay upright (using vertical presentation forms or rotated/corner placement
+  // for punctuation); Latin/ASCII glyphs rotate 90° clockwise along the column.
+  void drawTextVertical(int fontId, int columnX, int y, int columnWidth, const char* text, bool black = true,
+                        EpdFontFamily::Style style = EpdFontFamily::REGULAR, int8_t letterSpacing = 0) const;
   int getTextHeight(int fontId) const;
 
   // Grayscale functions

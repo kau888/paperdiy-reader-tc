@@ -408,6 +408,7 @@ ReaderRenderSpec CrossPointSettings::readerRenderSpec(const uint16_t viewportWid
     spec.publisherFonts = static_cast<PublisherFonts>(publisherFonts);
   }
 #endif
+  spec.textFlow = (textFlow == TEXT_FLOW_VERTICAL_RTL) ? TextFlow::VerticalRtl : TextFlow::HorizontalLtr;
   return spec;
 }
 

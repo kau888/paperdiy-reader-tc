@@ -15,7 +15,7 @@ void safeCopy(char* dst, size_t dstSize, const char* src, size_t srcLen) {
 
 ReleaseJsonParser::ReleaseJsonParser()
     : parser(JsonCallbacks{this, sOnKey, sOnString, sOnNumber, sOnBool, sOnNull, sOnObjectStart, sOnObjectEnd,
-                           sOnArrayStart, sOnArrayEnd}) {
+                           sOnArrayStart, sOnArrayEnd, sOnStringPrefix}) {
   safeCopy(firmwareAssetName, sizeof(firmwareAssetName), "firmware.bin", sizeof("firmware.bin") - 1);
   reset();
 }
@@ -32,9 +32,11 @@ void ReleaseJsonParser::reset() {
   assetDepth = 0;
   tagName[0] = '\0';
   firmwareUrl[0] = '\0';
+  body[0] = '\0';
   firmwareSize = 0;
   tagFound = false;
   firmwareFound = false;
+  bodyFound = false;
   currentAssetName[0] = '\0';
   currentAssetUrl[0] = '\0';
   currentAssetSize = 0;
@@ -44,9 +46,11 @@ void ReleaseJsonParser::feed(const char* data, size_t len) { parser.feed(data, l
 
 bool ReleaseJsonParser::foundTag() const { return tagFound; }
 bool ReleaseJsonParser::foundFirmware() const { return firmwareFound; }
+bool ReleaseJsonParser::foundBody() const { return bodyFound; }
 const char* ReleaseJsonParser::getTagName() const { return tagName; }
 const char* ReleaseJsonParser::getFirmwareUrl() const { return firmwareUrl; }
 size_t ReleaseJsonParser::getFirmwareSize() const { return firmwareSize; }
+const char* ReleaseJsonParser::getBody() const { return body; }
 
 void ReleaseJsonParser::commitAsset() {
   if (strcmp(currentAssetName, firmwareAssetName) == 0) {
@@ -69,6 +73,8 @@ void ReleaseJsonParser::sOnKey(void* ctx, const char* key, size_t len) {
       if (self->depth == 1) {
         if (len == 8 && memcmp(key, "tag_name", 8) == 0)
           self->lastKey = LastKey::TAG_NAME;
+        else if (len == 4 && memcmp(key, "body", 4) == 0)
+          self->lastKey = LastKey::BODY;
         else if (len == 6 && memcmp(key, "assets", 6) == 0)
           self->lastKey = LastKey::ASSETS;
         else
@@ -102,6 +108,12 @@ void ReleaseJsonParser::sOnString(void* ctx, const char* value, size_t len) {
         self->tagFound = true;
       }
       break;
+    case LastKey::BODY:
+      if (self->position == Position::TOP_LEVEL && self->depth == 1) {
+        safeCopy(self->body, sizeof(self->body), value, len);
+        self->bodyFound = true;
+      }
+      break;
     case LastKey::ASSET_NAME:
       if (self->position == Position::IN_ASSET_OBJECT && self->assetDepth == 1)
         safeCopy(self->currentAssetName, sizeof(self->currentAssetName), value, len);
@@ -112,6 +124,15 @@ void ReleaseJsonParser::sOnString(void* ctx, const char* value, size_t len) {
       break;
     default:
       break;
+  }
+  self->lastKey = LastKey::NONE;
+}
+
+void ReleaseJsonParser::sOnStringPrefix(void* ctx, const char* value, size_t len) {
+  auto* self = static_cast<ReleaseJsonParser*>(ctx);
+  if (self->lastKey == LastKey::BODY && self->position == Position::TOP_LEVEL && self->depth == 1) {
+    safeCopy(self->body, sizeof(self->body), value, len);
+    self->bodyFound = true;
   }
   self->lastKey = LastKey::NONE;
 }

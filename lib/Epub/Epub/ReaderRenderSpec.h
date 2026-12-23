@@ -5,6 +5,11 @@
 // reader font wherever the book uses its body font.
 enum class PublisherFonts : uint8_t { Off = 0, Accents = 1, All = 2 };
 
+// Reading text flow direction.
+// HorizontalLtr: left-to-right, top-to-bottom (default, Western and horizontal CJK).
+// VerticalRtl:   top-to-bottom, right-to-left (traditional Chinese / Japanese vertical books).
+enum class TextFlow : uint8_t { HorizontalLtr = 0, VerticalRtl = 1 };
+
 // The resolved text-rendering configuration a reader hands to the layout
 // engine. Section-cache validation keys on every field: a section file built
 // with a different spec is discarded and rebuilt.
@@ -29,6 +34,7 @@ struct ReaderRenderSpec {
   uint8_t imageRendering = 0;
   bool focusReadingEnabled = false;
   PublisherFonts publisherFonts = PublisherFonts::Off;
+  TextFlow textFlow = TextFlow::HorizontalLtr;
 };
 
 // Stable signature for clipping anchors. Page-local word ordinals are valid
@@ -40,7 +46,7 @@ inline uint32_t readerRenderSpecSignature(const ReaderRenderSpec& spec) {
     signature *= 16777619U;
   };
   // Bump when the same spec values lay out differently, so old clipping word ranges stop matching.
-  constexpr uint32_t LAYOUT_SIGNATURE_VERSION = 2;
+  constexpr uint32_t LAYOUT_SIGNATURE_VERSION = 3;
   mix(LAYOUT_SIGNATURE_VERSION);
   mix(static_cast<uint32_t>(spec.fontId));
   mix(static_cast<uint32_t>(spec.lineCompression * 1000.0f));
@@ -55,5 +61,6 @@ inline uint32_t readerRenderSpecSignature(const ReaderRenderSpec& spec) {
   mix(spec.imageRendering);
   mix(spec.focusReadingEnabled);
   mix(static_cast<uint8_t>(spec.publisherFonts));
+  mix(static_cast<uint8_t>(spec.textFlow));
   return signature == 0 ? 1 : signature;
 }

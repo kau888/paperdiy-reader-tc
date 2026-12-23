@@ -13,6 +13,7 @@
 
 #include <ArduinoJson.h>
 #include <HalMemory.h>
+#include <HalStorage.h>
 #include <strings.h>
 
 #include <algorithm>
@@ -146,17 +147,27 @@ OtaUpdater::OtaUpdaterError OtaUpdater::checkLauncherCatalog() {
   }
 
   latestVersion = best;
+  releaseNotes = "Check LauncherHub or the upstream repository for release notes.";
   otaUrl.clear();
   otaSize = 0;
   totalSize = 0;
   updateAvailable = true;
+  if (isUpdateNewer()) {
+    noteSaved = saveUpdateNote(latestVersion, releaseNotes);
+  }
   LOG_DBG("OTA", "LauncherHub latest: %s (fid %s)", latestVersion.c_str(), fid.c_str());
   return OK;
 }
 
 OtaUpdater::OtaUpdaterError OtaUpdater::checkForUpdate() {
+  noteSaved = false;
+  releaseNotes.clear();
+  // Remove any offline note whose recorded version is older than or equal to the
+  // current custom build reference firmware.
+  staleNoteCleared = pruneStaleUpdateNote();
+
   if (launcher_env::isUnderLauncher()) return checkLauncherCatalog();
-  LOG_DBG("OTA", "Checking for update (current: %s)", CROSSPOINT_VERSION);
+  LOG_DBG("OTA", "Checking for stock update (current custom build: %s)", CROSSPOINT_VERSION);
 
   // Stream the ~32KB release JSON straight into the parser as it arrives.
   // Buffering the whole body in a std::string would add a growing allocation
@@ -208,27 +219,28 @@ OtaUpdater::OtaUpdaterError OtaUpdater::checkForUpdate() {
     return HTTP_ERROR;
   }
 
-  LOG_DBG("OTA", "Parser results: tag=%s firmware=%s", releaseParser.foundTag() ? "yes" : "no",
-          releaseParser.foundFirmware() ? "yes" : "no");
+  LOG_DBG("OTA", "Parser results: tag=%s body=%s firmware=%s", releaseParser.foundTag() ? "yes" : "no",
+          releaseParser.foundBody() ? "yes" : "no", releaseParser.foundFirmware() ? "yes" : "no");
 
   if (!releaseParser.foundTag()) {
     LOG_ERR("OTA", "No tag_name in release JSON");
     return JSON_PARSE_ERROR;
   }
 
-  if (!releaseParser.foundFirmware()) {
-    LOG_INF("OTA", "No %s asset in latest release", assetName);
-    return NO_UPDATE;
-  }
-
   latestVersion = releaseParser.getTagName();
-  otaUrl = releaseParser.getFirmwareUrl();
-  otaSize = releaseParser.getFirmwareSize();
-  totalSize = otaSize;
+  releaseNotes = releaseParser.foundBody() ? releaseParser.getBody() : "";
+  otaUrl.clear();
+  otaSize = 0;
+  totalSize = 0;
   updateAvailable = true;
 
-  LOG_DBG("OTA", "Found update: tag=%s size=%zu", latestVersion.c_str(), otaSize);
-  LOG_DBG("OTA", "Firmware URL: %s", otaUrl.c_str());
+  if (isUpdateNewer()) {
+    noteSaved = saveUpdateNote(latestVersion, releaseNotes);
+    LOG_INF("OTA", "Newer stock firmware found: %s (custom build: %s, note saved: %s)", latestVersion.c_str(),
+            CROSSPOINT_VERSION, noteSaved ? "yes" : "no");
+  } else {
+    LOG_DBG("OTA", "No newer stock firmware (%s <= %s)", latestVersion.c_str(), CROSSPOINT_VERSION);
+  }
   return OK;
 }
 
@@ -244,9 +256,105 @@ bool OtaUpdater::isUpdateNewer() const {
 
 const std::string& OtaUpdater::getLatestVersion() const { return latestVersion; }
 
+const std::string& OtaUpdater::getReleaseNotes() const { return releaseNotes; }
+
+std::string OtaUpdater::extractNoteVersion(const std::string& content) {
+  static constexpr const char* PREFIX = "Version:";
+  const size_t prefixLen = strlen(PREFIX);
+  size_t lineStart = 0;
+  while (lineStart < content.size()) {
+    size_t lineEnd = content.find('\n', lineStart);
+    if (lineEnd == std::string::npos) lineEnd = content.size();
+    std::string line = content.substr(lineStart, lineEnd - lineStart);
+    if (line.size() >= prefixLen && line.compare(0, prefixLen, PREFIX) == 0) {
+      size_t start = prefixLen;
+      while (start < line.size() && (line[start] == ' ' || line[start] == '\t')) ++start;
+      size_t end = line.size();
+      while (end > start && (line[end - 1] == '\r' || line[end - 1] == ' ' || line[end - 1] == '\t')) --end;
+      return line.substr(start, end - start);
+    }
+    lineStart = lineEnd + 1;
+  }
+  return "";
+}
+
+bool OtaUpdater::pruneStaleUpdateNote() {
+  if (!Storage.exists(UPDATE_NOTE_PATH)) return false;
+  HalFile file;
+  if (!Storage.openFileForRead("OTA", UPDATE_NOTE_PATH, file)) return false;
+  char buf[256];
+  const int n = file.read(reinterpret_cast<uint8_t*>(buf), sizeof(buf) - 1);
+  file.close();
+  if (n <= 0) {
+    Storage.remove(UPDATE_NOTE_PATH);
+    return true;
+  }
+  buf[n] = '\0';
+  const std::string savedVersion = extractNoteVersion(std::string(buf, static_cast<size_t>(n)));
+  if (savedVersion.empty() || !firmware_version::isNewer(savedVersion.c_str(), CROSSPOINT_VERSION)) {
+    LOG_INF("OTA", "Removing stale stock update note (note: %s, current: %s)", savedVersion.c_str(),
+            CROSSPOINT_VERSION);
+    Storage.remove(UPDATE_NOTE_PATH);
+    return true;
+  }
+  return false;
+}
+
+bool OtaUpdater::saveUpdateNote(const std::string& newVersion, const std::string& whatsNew) {
+  HalFile file;
+  if (!Storage.openFileForWrite("OTA", UPDATE_NOTE_PATH, file)) {
+    LOG_ERR("OTA", "Failed to open %s for writing", UPDATE_NOTE_PATH);
+    return false;
+  }
+  std::string content;
+  content.reserve(128 + newVersion.size() + whatsNew.size());
+  content += "Version: ";
+  content += newVersion;
+  content += "\nCurrent Custom Build: ";
+  content += CROSSPOINT_VERSION;
+  content += "\n\nWhat's New:\n";
+  content += whatsNew.empty() ? "(No release notes provided.)" : whatsNew;
+  content += "\n";
+
+  const size_t written = file.write(reinterpret_cast<const uint8_t*>(content.data()), content.size());
+  file.close();
+  return written == content.size();
+}
+
+bool OtaUpdater::loadUpdateNote(std::string& outVersion, std::string& outNotes) {
+  outVersion.clear();
+  outNotes.clear();
+  if (!Storage.exists(UPDATE_NOTE_PATH)) return false;
+  HalFile file;
+  if (!Storage.openFileForRead("OTA", UPDATE_NOTE_PATH, file)) return false;
+  char buf[2048];
+  const int n = file.read(reinterpret_cast<uint8_t*>(buf), sizeof(buf) - 1);
+  file.close();
+  if (n <= 0) return false;
+  buf[n] = '\0';
+  std::string content(buf, static_cast<size_t>(n));
+  outVersion = extractNoteVersion(content);
+  static constexpr const char* MARKER = "What's New:\n";
+  const size_t markerPos = content.find(MARKER);
+  if (markerPos != std::string::npos) {
+    outNotes = content.substr(markerPos + strlen(MARKER));
+  } else {
+    outNotes = content;
+  }
+  return !outVersion.empty();
+}
+
 OtaUpdater::OtaUpdaterError OtaUpdater::installUpdate(ProgressCallback onProgress, void* ctx) {
-  // Also the only guard against installing from a catalog check, which leaves
-  // otaUrl empty: under Launcher the update is installed by Launcher.
+  // Custom builds do not flash stock firmware over OTA, so Traditional Chinese
+  // and Vertical RTL features are never accidentally overwritten.
+  (void)onProgress;
+  (void)ctx;
+  LOG_INF("OTA", "Refusing to flash stock firmware over custom build");
+  return CUSTOM_BUILD_PROTECTED;
+}
+
+#if 0  // Original stock OTA flash path intentionally disabled for custom build.
+OtaUpdater::OtaUpdaterError OtaUpdater::installUpdateStockDisabled(ProgressCallback onProgress, void* ctx) {
   if (launcher_env::isUnderLauncher()) {
     LOG_INF("OTA", "Managed by M5Launcher; refusing to write another app slot");
     return LAUNCHER_MANAGED;
@@ -355,3 +463,4 @@ OtaUpdater::OtaUpdaterError OtaUpdater::installUpdate(ProgressCallback onProgres
   LOG_INF("OTA", "Update completed");
   return OK;
 }
+#endif

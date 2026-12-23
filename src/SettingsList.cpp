@@ -122,6 +122,10 @@ void forEachBaseSetting(SettingVisitor visit, void* context) {
       StrId::STR_ORIENTATION, &CrossPointSettings::orientation,
       {StrId::STR_PORTRAIT, StrId::STR_LANDSCAPE_CW, StrId::STR_ORIENTATION_INVERTED, StrId::STR_LANDSCAPE_CCW},
       "orientation", StrId::STR_CAT_READER));
+  emit(SettingInfo::Enum(StrId::STR_TEXT_FLOW, &CrossPointSettings::textFlow,
+                         {StrId::STR_TEXT_FLOW_HORIZONTAL, StrId::STR_TEXT_FLOW_VERTICAL_RTL}, "textFlow",
+                         StrId::STR_CAT_READER)
+           .withTextSettings());
   emit(SettingInfo::Toggle(StrId::STR_EXTRA_SPACING, &CrossPointSettings::extraParagraphSpacing,
                            "extraParagraphSpacing", StrId::STR_CAT_READER)
            .withTextSettings());

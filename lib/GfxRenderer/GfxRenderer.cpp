@@ -506,7 +506,7 @@ static AlignedMemRect screenRectToAlignedMemRect(GfxRenderer::Orientation orient
   return out;
 }
 
-enum class TextRotation { None, Rotated90CW };
+enum class TextRotation { None, Rotated90CW, VerticalCW };
 
 // Shared glyph rendering logic for normal and rotated text.
 // Coordinate mapping and cursor advance direction are selected at compile time via the template parameter.
@@ -602,6 +602,12 @@ static void renderCharImpl(const GfxRenderer& renderer, GfxRenderer::RenderMode 
     if (!renderer.glyphIntersectsStrip(ob, ib - (width - 1), ob + height - 1, ib)) {
       return;
     }
+  } else if constexpr (rotation == TextRotation::VerticalCW) {
+    const int baseX = cursorX - (fontData->ascender - top);
+    const int baseY = cursorY + left;
+    if (!renderer.glyphIntersectsStrip(baseX - (height - 1), baseY, baseX, baseY + width - 1)) {
+      return;
+    }
   } else {
     const int gx0 = cursorX + left;
     const int gy0 = cursorY - top;
@@ -613,6 +619,8 @@ static void renderCharImpl(const GfxRenderer& renderer, GfxRenderer::RenderMode 
   if (source.index == GlyphBitmapSource::SOLID) {
     if constexpr (rotation == TextRotation::Rotated90CW) {
       renderer.fillRect(cursorX + fontData->ascender - top, cursorY - left - width + 1, height, width, pixelState);
+    } else if constexpr (rotation == TextRotation::VerticalCW) {
+      renderer.fillRect(cursorX - (fontData->ascender - top) - height + 1, cursorY + left, height, width, pixelState);
     } else {
       renderer.fillRect(cursorX + left, cursorY - top, width, height, pixelState);
     }
@@ -622,11 +630,14 @@ static void renderCharImpl(const GfxRenderer& renderer, GfxRenderer::RenderMode 
   if (bitmap == nullptr) return;
 
   // Logical placement of glyph pixel (0, 0) and the logical step for one move
-  // along each glyph axis. Rotated text runs glyph x up the screen and glyph
-  // y to the right.
+  // along each glyph axis.
+  // - Rotated90CW: glyph x runs up the screen (-y), glyph y runs right (+x).
+  // - VerticalCW:  glyph x runs down the screen (+y), glyph y runs left (-x).
   glyphBitmap::Frame frame;
   if constexpr (rotation == TextRotation::Rotated90CW) {
     frame = {cursorX + fontData->ascender - top, cursorY - left, 0, -1, 1, 0};
+  } else if constexpr (rotation == TextRotation::VerticalCW) {
+    frame = {cursorX - (fontData->ascender - top), cursorY + left, 0, 1, -1, 0};
   } else {
     frame = {cursorX + left, cursorY - top, 1, 0, 0, 1};
   }
@@ -2787,6 +2798,74 @@ void GfxRenderer::drawTextRotated90CW(const int fontId, const int x, const int y
                                               style);
     shaped.reset();
     prevCp = cp;
+  }
+}
+
+void GfxRenderer::drawTextVertical(const int fontId, const int columnX, const int y, const int columnWidth,
+                                   const char* text, const bool black, const EpdFontFamily::Style style,
+                                   const int8_t letterSpacing) const {
+  if (text == nullptr || *text == '\0') {
+    return;
+  }
+
+  const int resolvedFontId = resolveTextFontId(fontId, text, style);
+  const auto fontIt = fontMap.find(resolvedFontId);
+  if (fontIt == fontMap.end()) {
+    LOG_ERR("GFX", "Font %d not found", resolvedFontId);
+    return;
+  }
+  const auto& font = fontIt->second;
+  if (resolvedFontId != fontId || font.hasGlyphFallback()) {
+    ensureSdGlyphsResident(resolvedFontId, text, style, false);
+  }
+
+  const EpdFontData* fontData = font.getData(style);
+  const int ascender = fontData ? fontData->ascender : 0;
+  const int descender = fontData ? fontData->descender : 0;
+  const int fontHeight = std::max(1, ascender - descender);
+  const int colRight = columnX + columnWidth;
+  // Center the rotated baseline inside the column so sideways Latin sits aligned with CJK.
+  const int rotatedCursorX = colRight - std::max(0, (columnWidth - fontHeight) / 2);
+
+  int cursorY = y;
+  int32_t advAccumFP = 0;
+  uint32_t cp;
+  while ((cp = utf8NextCodepoint(reinterpret_cast<const uint8_t**>(&text)))) {
+    if (utf8IsCombiningMark(cp) || BidiUtils::isTransparentMark(cp)) {
+      continue;
+    }
+
+    const bool upright = utf8IsCjkVerticalUpright(cp);
+    const uint32_t vertForm = upright ? utf8VerticalPunctuationFallback(cp) : 0;
+    const bool hasVertForm = vertForm != 0 && font.hasCodepoint(vertForm, style);
+
+    if (hasVertForm || (upright && !utf8IsCjkVerticalRotatePunctuation(cp))) {
+      const uint32_t drawCp = hasVertForm ? vertForm : cp;
+      EpdGlyph scratch;
+      const EpdGlyph* glyph = font.getGlyphMetrics(drawCp, scratch, style);
+      const int advPx = glyph ? fp4::toPixel(glyph->advanceX) : fontHeight;
+      int drawX = columnX + (columnWidth - advPx) / 2;
+      int drawY = cursorY + ascender;
+
+      // Fallback corner placement when the font lacks U+FE10..U+FE12 vertical forms.
+      if (!hasVertForm && utf8IsCjkCornerPunctuation(cp)) {
+        drawX += std::max(1, advPx / 2);
+        drawY -= std::max(1, ascender / 2);
+      }
+
+      renderCharImpl<TextRotation::None>(*this, renderMode, font, drawCp, drawX, drawY, black, style);
+      // Advance downward matching the horizontal advance used during line layout.
+      cursorY += advPx + letterSpacing;
+    } else {
+      EpdGlyph scratch;
+      const EpdGlyph* glyph = font.getGlyphMetrics(cp, scratch, style);
+      const int32_t advFP = glyph ? glyph->advanceX : fp4::fromPixel(fontHeight);
+      renderCharImpl<TextRotation::VerticalCW>(*this, renderMode, font, cp, rotatedCursorX, cursorY, black, style);
+      advAccumFP += advFP;
+      const int step = fp4::toPixel(advAccumFP);
+      advAccumFP -= fp4::fromPixel(step);
+      cursorY += step + letterSpacing;
+    }
   }
 }
 

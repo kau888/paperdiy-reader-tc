@@ -34,6 +34,7 @@ class OtaUpdateActivity : public Activity {
   // Set when exiting to Launcher failed after Wi-Fi was stopped; onExit still
   // restarts to clear the TLS heap fragmentation.
   bool launcherExitFailed = false;
+  bool staleNoteCleared = false;
 
   void onWifiSelectionComplete(bool success);
   void runUpdateInstall();

@@ -26,6 +26,7 @@ bool isNoBreakBeforeCjkPunctuation(const uint32_t cp) {
     case 0x203A:  // ›
     case 0x3001:  // 、
     case 0x3002:  // 。
+    case 0x3005:  // 々
     case 0x3009:  // 〉
     case 0x300B:  // 》
     case 0x300D:  // 」
@@ -35,6 +36,30 @@ bool isNoBreakBeforeCjkPunctuation(const uint32_t cp) {
     case 0x3017:  // 〗
     case 0x3019:  // 〙
     case 0x301B:  // 〛
+    case 0x301C:  // 〜
+    case 0x30FC:  // ー
+    case 0x30FD:  // ゝ
+    case 0x30FE:  // ゞ
+    case 0x2014:  // —
+    case 0x2025:  // ‥
+    case 0x2026:  // …
+    case 0xFE10:  // ︐
+    case 0xFE11:  // ︑
+    case 0xFE12:  // ︒
+    case 0xFE13:  // ︓
+    case 0xFE14:  // ︔
+    case 0xFE15:  // ︕
+    case 0xFE16:  // ︖
+    case 0xFE18:  // ︘
+    case 0xFE36:  // ︶
+    case 0xFE38:  // ︸
+    case 0xFE3A:  // ︺
+    case 0xFE3C:  // ︼
+    case 0xFE3E:  // ︾
+    case 0xFE40:  // ﹀
+    case 0xFE42:  // ﹂
+    case 0xFE44:  // ﹄
+    case 0xFE48:  // ﹈
     case 0xFF01:  // ！
     case 0xFF09:  // ）
     case 0xFF0C:  // ，
@@ -44,6 +69,7 @@ bool isNoBreakBeforeCjkPunctuation(const uint32_t cp) {
     case 0xFF1F:  // ？
     case 0xFF3D:  // ］
     case 0xFF5D:  // ｝
+    case 0xFF5E:  // ～
       return true;
     default:
       return false;
@@ -68,6 +94,16 @@ bool isNoBreakAfterCjkPunctuation(const uint32_t cp) {
     case 0x3016:  // 〖
     case 0x3018:  // 〘
     case 0x301A:  // 〚
+    case 0xFE17:  // ︗
+    case 0xFE35:  // ︵
+    case 0xFE37:  // ︷
+    case 0xFE39:  // ︹
+    case 0xFE3B:  // ︻
+    case 0xFE3D:  // ︽
+    case 0xFE3F:  // ︿
+    case 0xFE41:  // ﹁
+    case 0xFE43:  // ﹃
+    case 0xFE47:  // ﹇
     case 0xFF08:  // （
     case 0xFF3B:  // ［
     case 0xFF5B:  // ｛

@@ -290,11 +290,24 @@ std::unique_ptr<PageBorderBox> PageBorderBox::deserialize(HalFile& file) {
 }
 
 // Backgrounds precede every border, including borders inside shaded containers.
-void Page::render(GfxRenderer& renderer, const int fontId, const int xOffset, const int yOffset) const {
-  renderBoxBackgrounds(elements, renderer, xOffset, yOffset);
-  renderFilteredPageElements(elements, renderer, fontId, xOffset, yOffset, isBorderBox);
-  renderFilteredPageElements(elements, renderer, fontId, xOffset, yOffset,
-                             [](const PageElement& element) { return !isBorderBox(element); });
+void Page::render(GfxRenderer& renderer, const int fontId, const int xOffset, const int yOffset,
+                  const bool verticalRtl, const int pageWidth) const {
+  if (!verticalRtl) {
+    renderBoxBackgrounds(elements, renderer, xOffset, yOffset);
+    renderFilteredPageElements(elements, renderer, fontId, xOffset, yOffset, isBorderBox);
+    renderFilteredPageElements(elements, renderer, fontId, xOffset, yOffset,
+                               [](const PageElement& element) { return !isBorderBox(element); });
+    return;
+  }
+  const int rightEdgeX = xOffset + (pageWidth > 0 ? pageWidth : (renderer.getScreenWidth() - 2 * xOffset));
+  for (const auto& element : elements) {
+    if (element->getTag() == TAG_PageLine) {
+      const auto& line = static_cast<const PageLine&>(*element);
+      line.getBlock()->renderVertical(renderer, fontId, rightEdgeX, line.yPos, yOffset + line.xPos);
+    } else if (element->getTag() == TAG_PageImage) {
+      element->render(renderer, fontId, xOffset, yOffset);
+    }
+  }
 }
 
 void Page::renderImages(GfxRenderer& renderer, const int fontId, const int xOffset, const int yOffset) const {
@@ -302,16 +315,28 @@ void Page::renderImages(GfxRenderer& renderer, const int fontId, const int xOffs
                              [](const PageElement& element) { return element.getTag() == TAG_PageImage; });
 }
 
-void Page::renderWithImagePlaceholders(GfxRenderer& renderer, const int fontId, const int xOffset,
-                                       const int yOffset) const {
-  renderBoxBackgrounds(elements, renderer, xOffset, yOffset);
-  renderFilteredPageElements(elements, renderer, fontId, xOffset, yOffset, isBorderBox);
+void Page::renderWithImagePlaceholders(GfxRenderer& renderer, const int fontId, const int xOffset, const int yOffset,
+                                       const bool verticalRtl, const int pageWidth) const {
+  if (!verticalRtl) {
+    renderBoxBackgrounds(elements, renderer, xOffset, yOffset);
+    renderFilteredPageElements(elements, renderer, fontId, xOffset, yOffset, isBorderBox);
+    for (const auto& element : elements) {
+      if (isBorderBox(*element)) continue;
+      if (element->getTag() == TAG_PageImage) {
+        static_cast<const PageImage&>(*element).renderPlaceholder(renderer, xOffset, yOffset);
+      } else {
+        element->render(renderer, fontId, xOffset, yOffset);
+      }
+    }
+    return;
+  }
+  const int rightEdgeX = xOffset + (pageWidth > 0 ? pageWidth : (renderer.getScreenWidth() - 2 * xOffset));
   for (const auto& element : elements) {
-    if (isBorderBox(*element)) continue;
-    if (element->getTag() == TAG_PageImage) {
+    if (element->getTag() == TAG_PageLine) {
+      const auto& line = static_cast<const PageLine&>(*element);
+      line.getBlock()->renderVertical(renderer, fontId, rightEdgeX, line.yPos, yOffset + line.xPos);
+    } else if (element->getTag() == TAG_PageImage) {
       static_cast<const PageImage&>(*element).renderPlaceholder(renderer, xOffset, yOffset);
-    } else {
-      element->render(renderer, fontId, xOffset, yOffset);
     }
   }
 }

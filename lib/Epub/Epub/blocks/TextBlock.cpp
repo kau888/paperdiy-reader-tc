@@ -519,6 +519,31 @@ void TextBlock::render(const GfxRenderer& renderer, const int sectionFontId, con
   flushDecorations();
 }
 
+void TextBlock::renderVertical(const GfxRenderer& renderer, const int sectionFontId, const int pageRightX,
+                               const int columnOffset, const int topY) const {
+  if (!isValid) {
+    LOG_ERR("TXB", "Vertical render skipped: invalid block");
+    return;
+  }
+  const int fontId = renderFontId(renderer, blockFontId(sectionFontId), sectionFontId);
+  const int8_t tracking = blockStyle.characterSpacing;
+  const int colWidth = std::max(1, renderer.getLineHeight(fontId));
+  const int columnX = pageRightX - columnOffset - colWidth;
+
+  if (!renderer.glyphIntersectsStrip(columnX - 2, 0, columnX + colWidth + 2, renderer.getScreenHeight())) {
+    return;
+  }
+
+  for (uint16_t i = 0; i < numWords; i++) {
+    const int wordFont = renderFontId(renderer, wordFontId(i, sectionFontId), sectionFontId);
+    const auto style = wordStyle(i);
+    const int wordY = topY + xposArr[i];
+    const auto laid = laidOutWord(i);
+    const char* text = laid.display ? laid.display : laid.logical;
+    renderer.drawTextVertical(wordFont, columnX, wordY, colWidth, text, true, style, tracking);
+  }
+}
+
 bool TextBlock::serialize(HalFile& file) const {
   if (!isValid) {
     LOG_ERR("TXB", "Serialization failed: invalid block");

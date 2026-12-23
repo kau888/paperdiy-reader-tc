@@ -30,14 +30,15 @@ void OtaUpdateActivity::onWifiSelectionComplete(const bool success) {
   requestUpdateAndWait();
 
   const auto res = updater.checkForUpdate();
-  // NO_UPDATE here means the release carries no firmware asset for this board
-  // (expected until per-board assets are published) — not a failure.
+  staleNoteCleared = staleNoteCleared || updater.wasStaleNoteCleared();
+  // NO_UPDATE here means no stock release info was found — not a failure.
   if (res == OtaUpdater::NO_UPDATE) {
-    LOG_DBG("OTA", "No firmware asset for this board in latest release");
+    LOG_DBG("OTA", "No stock release info available");
     {
       RenderLock lock(*this);
       state = NO_UPDATE;
     }
+    requestUpdate();
     return;
   }
   if (res != OtaUpdater::OK) {
@@ -46,34 +47,26 @@ void OtaUpdateActivity::onWifiSelectionComplete(const bool success) {
       RenderLock lock(*this);
       state = FAILED;
     }
+    requestUpdate();
     return;
   }
 
   if (!updater.isUpdateNewer()) {
-    LOG_DBG("OTA", "No new update available");
+    LOG_DBG("OTA", "No newer stock firmware available");
     {
       RenderLock lock(*this);
       state = NO_UPDATE;
     }
+    requestUpdate();
     return;
   }
 
+  // Never flash stock firmware over this custom build; show the version info,
+  // custom-build reminder, and saved offline "What's New" notes instead.
   {
     RenderLock lock(*this);
     state = WAITING_CONFIRMATION;
   }
-  // Under M5Launcher the second option leaves for Launcher, which installs the
-  // update; the selection defaults to it so Confirm acts, as with Update.
-  const char* options[] = {tr(STR_CANCEL), launcherManaged ? tr(STR_EXIT_TO_LAUNCHER) : tr(STR_UPDATE)};
-  confirmPopup.show(tr(STR_NEW_UPDATE), options, 2, 1, [this](const int idx) {
-    if (idx != 1) {
-      finish();
-    } else if (launcherManaged) {
-      exitToLauncher();
-    } else {
-      runUpdateInstall();
-    }
-  });
   requestUpdate();
 }
 
@@ -101,6 +94,7 @@ void OtaUpdateActivity::exitToLauncher() {
 void OtaUpdateActivity::onEnter() {
   Activity::onEnter();
   launcherManaged = launcher_env::isUnderLauncher();
+  staleNoteCleared = OtaUpdater::pruneStaleUpdateNote();
 
   // Turn on WiFi immediately
   LOG_DBG("OTA", "Turning on WiFi...");
@@ -157,22 +151,41 @@ void OtaUpdateActivity::render(RenderLock&&) {
   if (state == CHECKING_FOR_UPDATE) {
     renderer.drawCenteredText(UI_10_FONT_ID, top, tr(STR_CHECKING_UPDATE));
   } else if (state == WAITING_CONFIRMATION) {
-    // Version info sits in the upper part of the screen so the centered
-    // Cancel/Update popup doesn't cover it (same layout as ConfirmationActivity).
-    const int infoTop = pageHeight / 6;
-    renderer.drawText(UI_10_FONT_ID, metrics.contentSidePadding, infoTop,
+    const int contentW = pageWidth - metrics.contentSidePadding * 2;
+    int y = metrics.topPadding + metrics.headerHeight + metrics.verticalSpacing * 2;
+
+    renderer.drawText(UI_10_FONT_ID, metrics.contentSidePadding, y,
                       (std::string(tr(STR_CURRENT_VERSION)) + CROSSPOINT_VERSION).c_str());
-    renderer.drawText(UI_10_FONT_ID, metrics.contentSidePadding, infoTop + height + metrics.verticalSpacing,
+    y += height + metrics.verticalSpacing;
+    renderer.drawText(UI_10_FONT_ID, metrics.contentSidePadding, y,
                       (std::string(tr(STR_NEW_VERSION)) + updater.getLatestVersion()).c_str());
-    if (launcherManaged) {
-      // Launcher installs the new version next to the old one.
-      renderer.drawText(UI_10_FONT_ID, metrics.contentSidePadding, infoTop + 2 * (height + metrics.verticalSpacing),
-                        tr(STR_LAUNCHER_UPDATE_HINT));
-      renderer.drawText(UI_10_FONT_ID, metrics.contentSidePadding, infoTop + 3 * (height + metrics.verticalSpacing),
-                        tr(STR_LAUNCHER_DELETE_OLD));
+    y += height + metrics.verticalSpacing * 2;
+
+    const Rect msgBounds{metrics.contentSidePadding, y, contentW, height * 3};
+    UITheme::drawCenteredWrappedText(renderer, msgBounds, UI_10_FONT_ID,
+                                     "A newer stock firmware is available. Please make a new custom build.", 3, true,
+                                     EpdFontFamily::BOLD, UITheme::TextVerticalAlignment::TOP);
+    y += height * 3 + metrics.verticalSpacing;
+
+    const char* noteStatus = updater.wasNoteSaved() ? "Saved offline: /stock_update_notes.txt"
+                                                    : "Could not save offline note to SD card.";
+    renderer.drawText(UI_10_FONT_ID, metrics.contentSidePadding, y, noteStatus);
+    y += height + metrics.verticalSpacing * 2;
+
+    const std::string& notes = updater.getReleaseNotes();
+    const char* previewText = notes.empty() ? "(No release notes provided.)" : notes.c_str();
+    const int notesMaxY = pageHeight - metrics.buttonHintsHeight - metrics.verticalSpacing;
+    if (notesMaxY > y + height) {
+      renderer.drawText(UI_10_FONT_ID, metrics.contentSidePadding, y, "What's New:", true, EpdFontFamily::BOLD);
+      y += height + metrics.verticalSpacing;
+      const int maxLines = std::max(1, (notesMaxY - y) / height);
+      const Rect notesBounds{metrics.contentSidePadding, y, contentW, notesMaxY - y};
+      UITheme::drawCenteredWrappedText(renderer, notesBounds, UI_10_FONT_ID, previewText, maxLines, true,
+                                       EpdFontFamily::REGULAR, UITheme::TextVerticalAlignment::TOP);
     }
 
-    if (confirmPopup.processRender(renderer, mappedInput)) return;
+    const auto labels = mappedInput.mapLabels(tr(STR_BACK), "", "", "");
+    GUI.drawButtonHints(renderer, labels.btn1, labels.btn2, labels.btn3, labels.btn4);
   } else if (state == UPDATE_IN_PROGRESS) {
     if (!progressOnly) renderer.drawCenteredText(UI_10_FONT_ID, top, tr(STR_UPDATING));
 
@@ -195,6 +208,10 @@ void OtaUpdateActivity::render(RenderLock&&) {
     }
   } else if (state == NO_UPDATE) {
     renderer.drawCenteredText(UI_10_FONT_ID, top, tr(STR_NO_UPDATE), true, EpdFontFamily::BOLD);
+    if (staleNoteCleared) {
+      renderer.drawCenteredText(UI_10_FONT_ID, top + height + metrics.verticalSpacing,
+                                "Cleared older offline update note.");
+    }
     const auto labels = mappedInput.mapLabels(tr(STR_BACK), "", "", "");
     GUI.drawButtonHints(renderer, labels.btn1, labels.btn2, labels.btn3, labels.btn4);
   } else if (state == FAILED) {
@@ -265,9 +282,11 @@ void OtaUpdateActivity::runUpdateInstall() {
 
 void OtaUpdateActivity::loop() {
   if (state == WAITING_CONFIRMATION) {
-    if (confirmPopup.handleInput(mappedInput, [this] { requestUpdate(); })) return;
-    // Popup dismissed without a selection (Back button or tap outside): cancel.
-    finish();
+    int x = 0;
+    int y = 0;
+    if (mappedInput.wasPressed(MappedInputManager::Button::Back) || mappedInput.wasScreenTapped(x, y)) {
+      finish();
+    }
     return;
   }
 

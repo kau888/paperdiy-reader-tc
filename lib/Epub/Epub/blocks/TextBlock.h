@@ -185,6 +185,11 @@ class TextBlock final : public Block {
   std::vector<LinkSpan> takeLinkSpans() { return std::move(linkSpans); }
 
   void render(const GfxRenderer& renderer, int fontId, int x, int y) const;
+  // Renders this laid-out line as a vertical top-to-bottom column.
+  // pageRightX is the right edge of the page content area; columnOffset is the
+  // accumulated column position from the right edge (PageLine::yPos); topY is the
+  // top edge of the column (yOffset + PageLine::xPos).
+  void renderVertical(const GfxRenderer& renderer, int fontId, int pageRightX, int columnOffset, int topY) const;
   BlockType getType() override { return TEXT_BLOCK; }
   bool serialize(HalFile& file) const;
   static std::unique_ptr<TextBlock> deserialize(HalFile& file);
