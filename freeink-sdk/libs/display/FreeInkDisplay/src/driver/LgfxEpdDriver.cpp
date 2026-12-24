@@ -338,23 +338,14 @@ void LgfxEpdDriver::display(EpdBus& bus, const uint8_t* fb, const uint8_t* prev,
   (void)bus;
   (void)prev;
 #if FREEINK_DRIVER_LGFX_EPD
+  fillCanvasBW(fb);  // expand the 1-bpp frame into the gray canvas
   if (g_darkBackground) {
-    // Match SleepActivity::renderDefaultSleepScreen(), which produces a clear
-    // jet-black background on PaperDIY's ED047TC1:
-    //   1) Physically clear to pure white with epd_text
-    //   2) Push the inverted content frame with epd_text
-    if (g_canvas) {
-      auto* dst = static_cast<uint8_t*>(g_canvas->getBuffer());
-      if (dst) {
-        std::memset(dst, kGrayWhite, static_cast<size_t>(g_w) * g_h);
-        pushCanvas(lgfx::epd_mode::epd_text);
-      }
-    }
-    fillCanvasBW(fb);
-    g_lastBaseEpdMode = lgfx::epd_mode::epd_text;
-    pushCanvas(lgfx::epd_mode::epd_text);
+    // On PaperDIY's ED047TC1, stock LovyanGFX epd_fast produces true deep black
+    // (proven on dark UI highlight bars in light mode) without the white-wash
+    // caused by a pre-clear white epd_text pass.
+    g_lastBaseEpdMode = lgfx::epd_mode::epd_fast;
+    pushCanvas(lgfx::epd_mode::epd_fast);
   } else {
-    fillCanvasBW(fb);  // expand the 1-bpp frame into the gray canvas
     const auto epdMode = epdModeFor(mode);
     if (epdMode == lgfx::epd_mode::epd_text || epdMode == lgfx::epd_mode::epd_quality) normalizeForCleanBank();
     g_lastBaseEpdMode = epdMode;
