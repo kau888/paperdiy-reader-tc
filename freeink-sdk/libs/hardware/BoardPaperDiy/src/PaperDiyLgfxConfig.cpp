@@ -61,15 +61,16 @@ const LgfxEpdConfig& paperdiyLgfxConfig() {
       8,                                                    // linePadding — M5GFX's line_padding for this board
       0,                                                    // rotation: native-landscape 960x540 framebuffer
       {&BoardPaperDiy::prepareEpdPower, nullptr, nullptr},  // stock Bus_EPD power sequence
-      // Stock quality/text banks; fast uses the ED047TC1 AA waveform above so
-      // base and gray pushes of a page turn stay on the same LUT offset.
+      // Use LovyanGFX's stock quality/text/fast LUTs (matching M5PaperS3) for
+      // deep black contrast on PaperDIY's ED047TC1 PM1 power path instead of
+      // the weaker LilyGo trial kFastLut.
       // fastest holds the zero-drive bank for normalizeForCleanBank().
       nullptr,
       0,
       nullptr,
       0,
-      kFastLut,
-      sizeof(kFastLut) / sizeof(kFastLut[0]),
+      nullptr,
+      0,
       kNoDriveLut,
       sizeof(kNoDriveLut) / sizeof(kNoDriveLut[0]),
       true,  // cleanBankNeedsFreshBackground
