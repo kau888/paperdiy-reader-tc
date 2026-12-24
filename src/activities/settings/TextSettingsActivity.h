@@ -39,6 +39,7 @@ class TextSettingsActivity final : public UiTabListActivity {
     Alignment,
     ScreenMargin,
     TextFlow,
+    FontWeight,
     Count
   };
   enum class StyleRow {

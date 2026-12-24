@@ -63,6 +63,10 @@ void TtfEpdFont::addStreamSource(const uint8_t style, const freeink::font::FtFon
   s.fileSize = fileSize;
 }
 
+void TtfEpdFont::setBaseWeight(const uint16_t weight) {
+  baseWeight_ = weight < 400 ? 400 : (weight > 900 ? 900 : weight);
+}
+
 void TtfEpdFont::resolveFaces() {
   // Map each style face onto the best available source. Regular (0) anchors the
   // family; the others prefer an explicit file, then fall back to synthesizing
@@ -71,39 +75,40 @@ void TtfEpdFont::resolveFaces() {
   const bool haveB = sources_[Bold].present;
   const bool haveI = sources_[Italic].present;
   const bool haveBI = sources_[BoldItalic].present;
+  const uint16_t boldWeight = baseWeight_ > 700 ? baseWeight_ : 700;
 
   // regular
   faces_[Regular].srcIndex = Regular;
-  faces_[Regular].weight = 400;
+  faces_[Regular].weight = baseWeight_;
   faces_[Regular].wantItalic = false;
 
   // bold
   faces_[Bold].srcIndex = haveB ? Bold : Regular;
-  faces_[Bold].weight = haveB ? 400 : 700;
+  faces_[Bold].weight = haveB ? baseWeight_ : boldWeight;
   faces_[Bold].wantItalic = false;
 
   // italic
   faces_[Italic].srcIndex = haveI ? Italic : Regular;
-  faces_[Italic].weight = 400;
+  faces_[Italic].weight = baseWeight_;
   faces_[Italic].wantItalic = !haveI;  // oblique/axis only when using the roman source
 
   // bold-italic: dedicated file > bold-of-italic-file > italic-of-bold-file > roman
   Face& bi = faces_[BoldItalic];
   if (haveBI) {
     bi.srcIndex = BoldItalic;
-    bi.weight = 400;
+    bi.weight = baseWeight_;
     bi.wantItalic = false;
   } else if (haveI) {
     bi.srcIndex = Italic;
-    bi.weight = 700;  // wght axis / faux bold on the italic design
+    bi.weight = boldWeight;  // wght axis / faux bold on the italic design
     bi.wantItalic = false;
   } else if (haveB) {
     bi.srcIndex = Bold;
-    bi.weight = 400;
+    bi.weight = baseWeight_;
     bi.wantItalic = true;  // oblique on the bold design
   } else {
     bi.srcIndex = Regular;
-    bi.weight = 700;
+    bi.weight = boldWeight;
     bi.wantItalic = true;
   }
 }

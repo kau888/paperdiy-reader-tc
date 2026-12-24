@@ -65,6 +65,11 @@ class TtfEpdFont {
   void addResidentSource(uint8_t style, const uint8_t* data, uint32_t len);
   void addStreamSource(uint8_t style, freeink::font::FtFont::ReadFn read, void* ctx, unsigned long fileSize);
 
+  // Optional base font weight (400 = Regular .. 800/900 = ExtraBold/Black).
+  // Variable fonts drive their `wght` axis; static fonts use outline emboldening.
+  void setBaseWeight(uint16_t weight);
+  uint16_t baseWeight() const { return baseWeight_; }
+
   // Build the family at the given reader point size from the configured sources.
   // Returns false if the regular source is missing or unparseable.
   bool load(uint16_t pointSize, bool twoBit = true, size_t glyphCacheBytes = 32 * 1024, uint16_t maxGlyphs = 768);
@@ -217,6 +222,7 @@ class TtfEpdFont {
   uint8_t faceLocks_[4] = {0, 0, 0, 0};  // face in use by glyph fault (prevents FT_Face deinit)
   uint32_t size26_6_ = 0;                // exact 26.6 ppem (pt @150DPI), no whole-pixel rounding
   uint16_t pointSize_ = 0;
+  uint16_t baseWeight_ = 400;
   bool loaded_ = false;
   // Set while a glyph fault runs MemoryManager::ensureFree(): the eviction
   // sink calls releaseResidentCaches() on every TTF font, and tearing down

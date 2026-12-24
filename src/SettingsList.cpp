@@ -125,6 +125,10 @@ void forEachBaseSetting(SettingVisitor visit, void* context) {
   emit(SettingInfo::Enum(StrId::STR_TEXT_FLOW, &CrossPointSettings::textFlow,
                          {StrId::STR_TEXT_FLOW_HORIZONTAL, StrId::STR_TEXT_FLOW_VERTICAL_RTL}, "textFlow",
                          StrId::STR_CAT_READER));
+  emit(SettingInfo::Enum(StrId::STR_FONT_WEIGHT, &CrossPointSettings::fontWeight,
+                         {StrId::STR_FONT_WEIGHT_400, StrId::STR_FONT_WEIGHT_500, StrId::STR_FONT_WEIGHT_600,
+                          StrId::STR_FONT_WEIGHT_700, StrId::STR_FONT_WEIGHT_800},
+                         "fontWeight", StrId::STR_CAT_READER));
   emit(SettingInfo::Toggle(StrId::STR_EXTRA_SPACING, &CrossPointSettings::extraParagraphSpacing,
                            "extraParagraphSpacing", StrId::STR_CAT_READER)
            .withTextSettings());

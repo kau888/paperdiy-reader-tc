@@ -341,6 +341,19 @@ class CrossPointSettings : public PersistableStore<CrossPointSettings> {
   // are selectable; SdCardFontSystem::ensureLoaded() snaps this to the nearest
   // available size (and persists the snap) whenever the family changes.
   uint8_t fontPointSize = DEFAULT_FONT_POINT_SIZE;
+  // Vector (.ttf/.otf) base font weight: 0=400, 1=500, 2=600, 3=700, 4=800.
+  enum FONT_WEIGHT {
+    FONT_WEIGHT_400 = 0,
+    FONT_WEIGHT_500 = 1,
+    FONT_WEIGHT_600 = 2,
+    FONT_WEIGHT_700 = 3,
+    FONT_WEIGHT_800 = 4,
+    FONT_WEIGHT_COUNT
+  };
+  uint8_t fontWeight = FONT_WEIGHT_400;
+  uint16_t getReaderFontWeight() const {
+    return static_cast<uint16_t>(400 + (fontWeight < FONT_WEIGHT_COUNT ? fontWeight : 0) * 100);
+  }
   uint8_t lineSpacing = LINE_SPACING_120;
   uint8_t paragraphAlignment = JUSTIFIED;
   // Auto-sleep timeout setting (default 10 minutes). Legacy sleepTimeout enum values are migration-only.

@@ -143,12 +143,6 @@ bool g_cleanBankNeedsFreshBackground = false;
 // pays for the fallback in normalizeForCleanBank(). Set in begin().
 bool g_noDriveBankAvailable = false;
 
-// Set by setBackgroundHint(); true while Night Mode (inverted dark background) is active.
-// ED047TC1 differential waveforms (epd_fast) leave stacked menus and washed-out grey
-// backgrounds when most of the screen is black, so Night Mode uses epd_quality to
-// scrub previous frames cleanly and drive deep blacks.
-bool g_darkBackground = false;
-
 // Whether the refresh this driver queued last went out through the clean bank.
 // g_lastBaseEpdMode is that history already, so this reads it rather than keeping
 // a second flag that could disagree with it.
@@ -156,9 +150,8 @@ bool lastPushUsedCleanBank();
 
 // Which LovyanGFX bank each of our three refresh modes goes out under.
 lgfx::epd_mode::epd_mode_t epdModeFor(RefreshMode m) {
-  if (g_darkBackground) return lgfx::epd_mode::epd_quality;
   switch (m) {
-    case RefreshMode::Full: return lgfx::epd_mode::epd_quality;
+    case RefreshMode::Full:
     case RefreshMode::Half: return lgfx::epd_mode::epd_text;
     default: return lgfx::epd_mode::epd_fast;
   }
@@ -326,31 +319,15 @@ void LgfxEpdDriver::begin(EpdBus& bus) {
 #endif
 }
 
-void LgfxEpdDriver::setBackgroundHint(bool darkBackground) {
-#if FREEINK_DRIVER_LGFX_EPD
-  g_darkBackground = darkBackground;
-#else
-  (void)darkBackground;
-#endif
-}
-
 void LgfxEpdDriver::display(EpdBus& bus, const uint8_t* fb, const uint8_t* prev, RefreshMode mode, bool turnOff) {
   (void)bus;
   (void)prev;
 #if FREEINK_DRIVER_LGFX_EPD
   fillCanvasBW(fb);  // expand the 1-bpp frame into the gray canvas
-  if (g_darkBackground) {
-    // On PaperDIY's ED047TC1, stock LovyanGFX epd_fast produces true deep black
-    // (proven on dark UI highlight bars in light mode) without the white-wash
-    // caused by a pre-clear white epd_text pass.
-    g_lastBaseEpdMode = lgfx::epd_mode::epd_fast;
-    pushCanvas(lgfx::epd_mode::epd_fast);
-  } else {
-    const auto epdMode = epdModeFor(mode);
-    if (epdMode == lgfx::epd_mode::epd_text || epdMode == lgfx::epd_mode::epd_quality) normalizeForCleanBank();
-    g_lastBaseEpdMode = epdMode;
-    pushCanvas(g_lastBaseEpdMode);
-  }
+  const auto epdMode = epdModeFor(mode);
+  if (epdMode == lgfx::epd_mode::epd_text) normalizeForCleanBank();
+  g_lastBaseEpdMode = epdMode;
+  pushCanvas(g_lastBaseEpdMode);
   if (turnOff) g_dev.sleep();
 #else
   (void)fb;
@@ -364,10 +341,6 @@ void LgfxEpdDriver::displayWindow(EpdBus& bus, const uint8_t* fb, const uint8_t*
   (void)bus;
   (void)prev;
 #if FREEINK_DRIVER_LGFX_EPD
-  if (g_darkBackground) {
-    display(bus, fb, prev, RefreshMode::Full, turnOff);
-    return;
-  }
   if (!fb || !g_canvas || w == 0 || h == 0) return;
   const int32_t x0 = std::min<int32_t>(x, g_w);
   const int32_t y0 = std::min<int32_t>(y, g_h);
