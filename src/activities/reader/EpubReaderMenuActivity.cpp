@@ -8,7 +8,9 @@
 #include "CrossPointSettings.h"
 #include "KOReaderCredentialStore.h"
 #include "MappedInputManager.h"
+#include "ReaderFontSizes.h"
 #include "ReaderUtils.h"
+#include "SdCardFontSystem.h"
 #include "components/UITheme.h"
 #include "util/PluginEvents.h"
 #include "util/SlideSwitch.h"
@@ -69,6 +71,10 @@ void EpubReaderMenuActivity::buildMenuItems(std::vector<MenuItem>& items, const 
   items.clear();
   items.reserve(MAX_MENU_ITEMS);
   items.push_back({MenuAction::SELECT_CHAPTER, StrId::STR_SELECT_CHAPTER});
+  items.push_back({MenuAction::TEXT_FLOW, StrId::STR_TEXT_FLOW});
+  items.push_back({MenuAction::FONT_SIZE, StrId::STR_FONT_SIZE});
+  items.push_back({MenuAction::FONT_WEIGHT, StrId::STR_FONT_WEIGHT});
+  items.push_back({MenuAction::ROTATE_SCREEN, StrId::STR_ORIENTATION});
   if (hasFootnotes) {
     items.push_back({MenuAction::FOOTNOTES, StrId::STR_FOOTNOTES});
   }
@@ -92,7 +98,6 @@ void EpubReaderMenuActivity::buildMenuItems(std::vector<MenuItem>& items, const 
   if (SETTINGS.dictionaryName[0] != '\0') {
     items.push_back({MenuAction::DICTIONARY, StrId::STR_LOOKUP});
   }
-  items.push_back({MenuAction::ROTATE_SCREEN, StrId::STR_ORIENTATION});
   items.push_back({MenuAction::AUTO_PAGE_TURN, StrId::STR_AUTO_TURN_PAGES_PER_MIN});
   items.push_back({MenuAction::GO_TO_PERCENT, StrId::STR_GO_TO_PERCENT});
   items.push_back({MenuAction::SCREENSHOT, StrId::STR_SCREENSHOT_BUTTON});
@@ -235,6 +240,13 @@ void EpubReaderMenuActivity::buildScreen(UiScreen& screen) {
     const auto action = menuItems[i].action;
     if (action == MenuAction::ROTATE_SCREEN) {
       menuRowItems[i].value = I18N.get(orientationLabels[pendingOrientation]);
+    } else if (action == MenuAction::TEXT_FLOW) {
+      menuRowItems[i].value = I18N.get(textFlowLabels[SETTINGS.textFlow % textFlowLabels.size()]);
+    } else if (action == MenuAction::FONT_SIZE) {
+      fontSizeValue = std::to_string(SETTINGS.fontPointSize) + " pt";
+      menuRowItems[i].value = fontSizeValue.c_str();
+    } else if (action == MenuAction::FONT_WEIGHT) {
+      menuRowItems[i].value = I18N.get(fontWeightLabels[SETTINGS.fontWeight % fontWeightLabels.size()]);
     } else if (action == MenuAction::AUTO_PAGE_TURN) {
       menuRowItems[i].value = pageTurnLabels[selectedPageTurnOption];
     } else if (action == MenuAction::NIGHT_MODE) {

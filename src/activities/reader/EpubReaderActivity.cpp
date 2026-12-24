@@ -1355,7 +1355,10 @@ void EpubReaderActivity::onReaderMenuConfirm(EpubReaderMenuActivity::MenuAction 
     }
     case EpubReaderMenuActivity::MenuAction::BLUETOOTH:
     case EpubReaderMenuActivity::MenuAction::NIGHT_MODE:
-      // Handled in-place by EpubReaderMenuActivity so its On/Off value updates
+    case EpubReaderMenuActivity::MenuAction::TEXT_FLOW:
+    case EpubReaderMenuActivity::MenuAction::FONT_SIZE:
+    case EpubReaderMenuActivity::MenuAction::FONT_WEIGHT:
+      // Handled in-place by EpubReaderMenuActivity so its value updates
       // without closing the menu.
       break;
     case EpubReaderMenuActivity::MenuAction::FRONTLIGHT:
