@@ -539,7 +539,7 @@ void TextBlock::renderVertical(const GfxRenderer& renderer, const int sectionFon
     const auto style = wordStyle(i);
     const int wordY = topY + xposArr[i];
     const auto laid = laidOutWord(i);
-    const char* text = laid.display ? laid.display : laid.logical;
+    const char* text = laid.display ? laid.display : laid.text;
     renderer.drawTextVertical(wordFont, columnX, wordY, colWidth, text, true, style, tracking);
   }
 }
