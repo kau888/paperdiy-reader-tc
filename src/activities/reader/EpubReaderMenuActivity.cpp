@@ -159,6 +159,48 @@ void EpubReaderMenuActivity::activateIndex(const int index) {
     return;
   }
 
+  if (selectedAction == MenuAction::TEXT_FLOW) {
+    optionPopup.show(StrId::STR_TEXT_FLOW, textFlowLabels.data(), static_cast<int>(textFlowLabels.size()),
+                     SETTINGS.textFlow < textFlowLabels.size() ? SETTINGS.textFlow : 0, [this](int idx) {
+                       SETTINGS.textFlow = static_cast<uint8_t>(idx);
+                       SETTINGS.saveToFile();
+                       requestUpdate();
+                     });
+    requestUpdate();
+    return;
+  }
+
+  if (selectedAction == MenuAction::FONT_WEIGHT) {
+    optionPopup.show(StrId::STR_FONT_WEIGHT, fontWeightLabels.data(), static_cast<int>(fontWeightLabels.size()),
+                     SETTINGS.fontWeight < fontWeightLabels.size() ? SETTINGS.fontWeight : 0, [this](int idx) {
+                       SETTINGS.fontWeight = static_cast<uint8_t>(idx);
+                       SETTINGS.saveToFile();
+                       requestUpdate();
+                     });
+    requestUpdate();
+    return;
+  }
+
+  if (selectedAction == MenuAction::FONT_SIZE) {
+    const auto sizes = readerFontPointSizes(&sdFontSystem.registry(), SETTINGS.sdFontFamilyName);
+    std::vector<std::string> labels;
+    labels.reserve(sizes.size());
+    int selectedIdx = 0;
+    for (size_t i = 0; i < sizes.size(); ++i) {
+      labels.push_back(std::to_string(sizes[i]));
+      if (sizes[i] == SETTINGS.fontPointSize) selectedIdx = static_cast<int>(i);
+    }
+    optionPopup.show(StrId::STR_FONT_SIZE, labels, selectedIdx, [this, sizes](int idx) {
+      if (idx >= 0 && static_cast<size_t>(idx) < sizes.size()) {
+        SETTINGS.fontPointSize = sizes[idx];
+        SETTINGS.saveToFile();
+        requestUpdate();
+      }
+    });
+    requestUpdate();
+    return;
+  }
+
   if (selectedAction == MenuAction::AUTO_PAGE_TURN) {
     optionPopup.show(I18N.get(StrId::STR_AUTO_TURN_PAGES_PER_MIN), pageTurnLabels.data(),
                      static_cast<int>(pageTurnLabels.size()), selectedPageTurnOption, [this](int idx) {

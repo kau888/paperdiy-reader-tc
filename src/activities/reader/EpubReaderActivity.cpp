@@ -387,15 +387,32 @@ void EpubReaderActivity::openReaderMenu() {
   const ChapterPosition position = chapterPosition();
   const int bookProgressPercent = bookPercentFor(position);
 
+  const uint8_t prevTextFlow = SETTINGS.textFlow;
+  const uint8_t prevFontSize = SETTINGS.fontPointSize;
+  const uint8_t prevFontWeight = SETTINGS.fontWeight;
   startActivityForResult(std::make_unique<EpubReaderMenuActivity>(
                              renderer, mappedInput, epub->getTitle(), position.displayPage(), position.totalPages,
                              bookProgressPercent, SETTINGS.orientation, !currentPageFootnotes.empty(),
                              !cachedBookmarks.empty(), CLIPPINGS.hasClippings(), selectedMenuAction),
-                         [this](const ActivityResult& result) {
+                         [this, prevTextFlow, prevFontSize, prevFontWeight](const ActivityResult& result) {
                            const auto& menu = std::get<MenuResult>(result.data);
 
                            if (SETTINGS.orientation != menu.orientation) {
                              applyOrientation(menu.orientation);
+                           }
+
+                           if (SETTINGS.textFlow != prevTextFlow || SETTINGS.fontPointSize != prevFontSize ||
+                               SETTINGS.fontWeight != prevFontWeight) {
+                             applyReaderTextSettings();
+                             RenderLock lock;
+                             if (section) {
+                               rememberCurrentContentOffset();
+                               cachedSpineIndex = currentSpineIndex;
+                               cachedChapterTotalPageCount = section->pageCount;
+                               nextPageNumber = section->currentPage;
+                             }
+                             section.reset();
+                             requestUpdate();
                            }
 
                            toggleAutoPageTurn(menu.pageTurnOption);
