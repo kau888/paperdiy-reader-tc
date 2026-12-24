@@ -32,6 +32,12 @@ constexpr uint32_t kFastLut[] = {
     0u,
 };
 
+// Single-word zero LUT lets normalizeForCleanBank() clear the epd_text LUT
+// offset across the whole screen without driving the glass (~187 ms), so every
+// consecutive HALF/FULL refresh actually scrubs the previous page instead of
+// stacking pages or leaving Night Mode backgrounds washed-out grey.
+constexpr uint32_t kNoDriveLut[] = {0u};
+
 #undef LUT_MAKE
 
 }  // namespace
@@ -55,17 +61,18 @@ const LgfxEpdConfig& paperdiyLgfxConfig() {
       8,                                                    // linePadding — M5GFX's line_padding for this board
       0,                                                    // rotation: native-landscape 960x540 framebuffer
       {&BoardPaperDiy::prepareEpdPower, nullptr, nullptr},  // stock Bus_EPD power sequence
-      // Stock quality/text banks; fast and fastest share the ED047TC1 AA
-      // waveform above so the base and gray pushes of a page turn stay on the
-      // same LUT offset.
+      // Stock quality/text banks; fast uses the ED047TC1 AA waveform above so
+      // base and gray pushes of a page turn stay on the same LUT offset.
+      // fastest holds the zero-drive bank for normalizeForCleanBank().
       nullptr,
       0,
       nullptr,
       0,
       kFastLut,
       sizeof(kFastLut) / sizeof(kFastLut[0]),
-      kFastLut,
-      sizeof(kFastLut) / sizeof(kFastLut[0]),
+      kNoDriveLut,
+      sizeof(kNoDriveLut) / sizeof(kNoDriveLut[0]),
+      true,  // cleanBankNeedsFreshBackground
   };
   return cfg;
 }
