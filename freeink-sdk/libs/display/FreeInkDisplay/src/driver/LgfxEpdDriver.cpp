@@ -340,9 +340,22 @@ void LgfxEpdDriver::display(EpdBus& bus, const uint8_t* fb, const uint8_t* prev,
 #if FREEINK_DRIVER_LGFX_EPD
   fillCanvasBW(fb);  // expand the 1-bpp frame into the gray canvas
   const auto epdMode = epdModeFor(mode);
-  if (epdMode == lgfx::epd_mode::epd_text || epdMode == lgfx::epd_mode::epd_quality) normalizeForCleanBank();
-  g_lastBaseEpdMode = epdMode;
-  pushCanvas(g_lastBaseEpdMode);
+  if (g_darkBackground) {
+    // PaperDIY's ED047TC1 under-drives a full-screen solid black background in a
+    // single pass (leaving it light/whiteish grey). A two-pass drive (epd_text
+    // followed by a normalized epd_quality pass) settles black pixels deeply
+    // while keeping white text crisp.
+    if (lastPushUsedCleanBank()) normalizeForCleanBank();
+    g_lastBaseEpdMode = lgfx::epd_mode::epd_text;
+    pushCanvas(lgfx::epd_mode::epd_text);
+    normalizeForCleanBank();
+    g_lastBaseEpdMode = lgfx::epd_mode::epd_quality;
+    pushCanvas(lgfx::epd_mode::epd_quality);
+  } else {
+    if (epdMode == lgfx::epd_mode::epd_text || epdMode == lgfx::epd_mode::epd_quality) normalizeForCleanBank();
+    g_lastBaseEpdMode = epdMode;
+    pushCanvas(g_lastBaseEpdMode);
+  }
   if (turnOff) g_dev.sleep();
 #else
   (void)fb;
