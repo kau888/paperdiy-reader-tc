@@ -38,6 +38,7 @@ class TextSettingsActivity final : public UiTabListActivity {
     ParaIndentation,
     Alignment,
     ScreenMargin,
+    TextFlow,
     Count
   };
   enum class StyleRow {
