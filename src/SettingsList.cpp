@@ -124,8 +124,7 @@ void forEachBaseSetting(SettingVisitor visit, void* context) {
       "orientation", StrId::STR_CAT_READER));
   emit(SettingInfo::Enum(StrId::STR_TEXT_FLOW, &CrossPointSettings::textFlow,
                          {StrId::STR_TEXT_FLOW_HORIZONTAL, StrId::STR_TEXT_FLOW_VERTICAL_RTL}, "textFlow",
-                         StrId::STR_CAT_READER)
-           .withTextSettings());
+                         StrId::STR_CAT_READER));
   emit(SettingInfo::Toggle(StrId::STR_EXTRA_SPACING, &CrossPointSettings::extraParagraphSpacing,
                            "extraParagraphSpacing", StrId::STR_CAT_READER)
            .withTextSettings());
