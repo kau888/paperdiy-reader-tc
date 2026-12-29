@@ -54,12 +54,13 @@ bool tryConnectCred(const WifiCredential& cred, unsigned long timeoutMs) {
 bool fetchToString(const std::string& url, std::string& out, size_t maxBytes) {
   out.clear();
   bool overflow = false;
-  const bool ok = HttpDownloader::fetchUrl(url, [&](const uint8_t* data, size_t len) {
+  const bool ok = HttpDownloader::fetchUrl(url, [&](const uint8_t* data, size_t len) -> bool {
     if (out.size() + len > maxBytes) {
       overflow = true;
-      return;
+      return false;
     }
     out.append(reinterpret_cast<const char*>(data), len);
+    return true;
   });
   return ok && !overflow && !out.empty();
 }
