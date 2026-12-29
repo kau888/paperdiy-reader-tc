@@ -20,29 +20,30 @@ struct DefaultFeed {
   bool enabled;
 };
 
-// 20 popular free public RSS feeds covering Tech, IT, Science, USA, and local NYC.
+// 20 popular free public RSS feeds:
+// Tech, IT, Science in Traditional Chinese; USA and local NYC in English.
 constexpr DefaultFeed kDefaultFeeds[20] = {
-    // Tech (4)
-    {"Ars Technica", "Tech", "https://feeds.arstechnica.com/arstechnica/index", true},
-    {"The Verge", "Tech", "https://www.theverge.com/rss/index.xml", false},
-    {"TechCrunch", "Tech", "https://techcrunch.com/feed/", false},
-    {"Wired", "Tech", "https://www.wired.com/feed/rss", false},
-    // IT (4)
-    {"Hacker News", "IT", "https://hnrss.org/frontpage", true},
-    {"BleepingComputer", "IT", "https://www.bleepingcomputer.com/feed/", false},
-    {"The Register", "IT", "https://www.theregister.com/headlines.atom", false},
-    {"Krebs on Security", "IT", "https://krebsonsecurity.com/feed/", false},
-    // Science (4)
-    {"ScienceDaily", "Science", "https://www.sciencedaily.com/rss/top/science.xml", true},
-    {"Phys.org", "Science", "https://phys.org/rss-feed/", false},
-    {"NASA News", "Science", "https://www.nasa.gov/rss/dyn/breaking_news.rss", false},
-    {"Nature News", "Science", "https://www.nature.com/nature.rss", false},
-    // USA (4)
+    // Tech (4, Traditional Chinese)
+    {"TechNews 科技新報", "Tech", "https://technews.tw/feed/", true},
+    {"Inside 硬塞的", "Tech", "https://www.inside.com.tw/feed/rss", false},
+    {"T客邦", "Tech", "https://www.techbang.com/rss.xml", false},
+    {"Unwire.hk", "Tech", "https://unwire.hk/feed/", false},
+    // IT (4, Traditional Chinese)
+    {"iThome 新聞", "IT", "https://www.ithome.com.tw/rss", true},
+    {"iThome 資安", "IT", "https://www.ithome.com.tw/rss/security", false},
+    {"數位時代", "IT", "https://www.bnext.com.tw/rss", false},
+    {"癮科技 Cool3c", "IT", "https://www.cool3c.com/rss", false},
+    // Science (4, Traditional Chinese)
+    {"PanSci 泛科學", "Science", "https://pansci.asia/feed", true},
+    {"科技大觀園", "Science", "https://scitechvista.nat.gov.tw/RSS/Article", false},
+    {"科學人雜誌", "Science", "https://sa.ylib.com/rss/rss.xml", false},
+    {"明日科學", "Science", "https://tomorrowsci.com/feed/", false},
+    // USA (4, English)
     {"NPR News", "USA", "https://feeds.npr.org/1001/rss.xml", true},
     {"PBS NewsHour", "USA", "https://www.pbs.org/newshour/feeds/rss/headlines", false},
     {"AP Top News", "USA", "https://news.google.com/rss/search?q=source:Associated+Press&hl=en-US&gl=US&ceid=US:en", false},
     {"BBC US & Canada", "USA", "https://feeds.bbci.co.uk/news/world/us_and_canada/rss.xml", false},
-    // Local NYC (4)
+    // Local NYC (4, English)
     {"Gothamist", "NYC", "https://gothamist.com/feed", true},
     {"NY Daily News", "NYC", "https://www.nydailynews.com/feed/", false},
     {"NBC New York", "NYC", "https://www.nbcnewyork.com/?rss=y", false},
