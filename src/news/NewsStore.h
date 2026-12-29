@@ -49,6 +49,7 @@ class NewsStore {
   // Manual archive actions from News menu; returns number of articles moved.
   int archiveReadArticles();
   int archiveAllArticles();
+  int archiveArticles(const std::vector<std::string>& filenames);
 
   // Read-status tracking (stored as 8-hex-char hashes in read_ids.txt).
   void markArticleRead(const std::string& filename);
@@ -91,6 +92,7 @@ class NewsStore {
   void populateDefaultSources();
   void ensureReadHashesLoaded() const;
   void saveReadHashes() const;
+  bool moveSingleTodayToArchive(const std::string& filename);
   int moveTodayToArchive(bool onlyRead);
   void collectHashesInDir(const char* dirPath, std::unordered_set<std::string>& out) const;
   static const char* folderPath(Folder folder);

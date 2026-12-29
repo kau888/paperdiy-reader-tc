@@ -329,27 +329,36 @@ int NewsStore::moveTodayToArchive(bool onlyRead) {
     }
   }
 
-  int moved = 0;
-  for (const auto& name : toMove) {
-    const std::string src = std::string(TODAY_DIR) + "/" + name;
-    const std::string dst = std::string(ARCHIVE_DIR) + "/" + name;
-    // Copy then remove (works reliably across SdFat/HalStorage implementations).
-    HalFile in = Storage.open(src.c_str(), O_RDONLY);
-    bool copied = false;
-    if (in) {
-      const size_t sz = in.fileSize();
-      std::string buf(sz, '\0');
-      const int rd = (sz > 0) ? in.read(buf.data(), sz) : 0;
-      in.close();
-      if (rd > 0) {
-        HalFile out = Storage.open(dst.c_str(), O_WRONLY | O_CREAT | O_TRUNC);
-        if (out) {
-          copied = out.write(buf.data(), static_cast<size_t>(rd)) == static_cast<size_t>(rd);
-          out.close();
-        }
+  return archiveArticles(toMove);
+}
+
+bool NewsStore::moveSingleTodayToArchive(const std::string& name) {
+  const std::string src = std::string(TODAY_DIR) + "/" + name;
+  const std::string dst = std::string(ARCHIVE_DIR) + "/" + name;
+  // Copy then remove (works reliably across SdFat/HalStorage implementations).
+  HalFile in = Storage.open(src.c_str(), O_RDONLY);
+  bool copied = false;
+  if (in) {
+    const size_t sz = in.fileSize();
+    std::string buf(sz, '\0');
+    const int rd = (sz > 0) ? in.read(buf.data(), sz) : 0;
+    in.close();
+    if (rd > 0) {
+      HalFile out = Storage.open(dst.c_str(), O_WRONLY | O_CREAT | O_TRUNC);
+      if (out) {
+        copied = out.write(buf.data(), static_cast<size_t>(rd)) == static_cast<size_t>(rd);
+        out.close();
       }
     }
-    if (copied && Storage.remove(src.c_str())) {
+  }
+  return copied && Storage.remove(src.c_str());
+}
+
+int NewsStore::archiveArticles(const std::vector<std::string>& filenames) {
+  ensureDirs();
+  int moved = 0;
+  for (const auto& name : filenames) {
+    if (!name.empty() && moveSingleTodayToArchive(name)) {
       ++moved;
     }
   }

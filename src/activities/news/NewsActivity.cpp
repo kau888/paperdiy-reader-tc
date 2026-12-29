@@ -12,15 +12,17 @@
 #include "fontIds.h"
 
 namespace {
-constexpr const char* kMenuItems[6] = {
+constexpr const char* kMenuItems[7] = {
     "Today's News",
     "Saved Articles",
     "Archive (2 days)",
     "Archive Read",
     "Archive All",
+    "Archive Selected",
     "Sources (Check / Uncheck)",
 };
-constexpr int kMenuCount = 6;
+constexpr int kMenuCount = 7;
+constexpr int kSelectActionCount = 4;
 }  // namespace
 
 void NewsActivity::onEnter() {
@@ -30,6 +32,8 @@ void NewsActivity::onEnter() {
   menuIndex_ = 0;
   listIndex_ = 0;
   sourceIndex_ = 0;
+  selectIndex_ = 0;
+  selectedFlags_.clear();
   statusNote_.clear();
   requestUpdate();
 }
@@ -40,6 +44,15 @@ void NewsActivity::openFolder(NewsStore::Folder folder) {
   listIndex_ = 0;
   statusNote_.clear();
   mode_ = ViewMode::LIST;
+  requestUpdate();
+}
+
+void NewsActivity::openSelectArchive() {
+  articles_ = NEWS_STORE.listArticles(NewsStore::Folder::TODAY);
+  selectedFlags_.assign(articles_.size(), false);
+  selectIndex_ = 0;
+  statusNote_.clear();
+  mode_ = ViewMode::SELECT_ARCHIVE;
   requestUpdate();
 }
 
@@ -68,6 +81,8 @@ void NewsActivity::loop() {
         std::snprintf(buf, sizeof(buf), "Archived %d items", moved);
         statusNote_ = buf;
         requestUpdate();
+      } else if (menuIndex_ == 5) {
+        openSelectArchive();
       } else {
         mode_ = ViewMode::SOURCES;
         sourceIndex_ = 0;
@@ -84,6 +99,60 @@ void NewsActivity::loop() {
     buttonNavigator_.onPrevious([this] {
       menuIndex_ = (menuIndex_ + kMenuCount - 1) % kMenuCount;
       statusNote_.clear();
+      requestUpdate();
+    });
+    return;
+  }
+
+  if (mode_ == ViewMode::SELECT_ARCHIVE) {
+    if (mappedInput.wasReleased(MappedInputManager::Button::Back)) {
+      mode_ = ViewMode::MENU;
+      statusNote_.clear();
+      requestUpdate();
+      return;
+    }
+    const int articleCount = static_cast<int>(articles_.size());
+    const int totalRows = kSelectActionCount + articleCount;
+    if (mappedInput.wasReleased(MappedInputManager::Button::Confirm)) {
+      if (selectIndex_ == 0) {
+        std::vector<std::string> toArchive;
+        for (int i = 0; i < articleCount && i < static_cast<int>(selectedFlags_.size()); ++i) {
+          if (selectedFlags_[i]) {
+            toArchive.push_back(articles_[i].filename);
+          }
+        }
+        const int moved = NEWS_STORE.archiveArticles(toArchive);
+        char buf[48];
+        std::snprintf(buf, sizeof(buf), "Archived %d items", moved);
+        statusNote_ = buf;
+        mode_ = ViewMode::MENU;
+        requestUpdate();
+      } else if (selectIndex_ == 1) {
+        selectedFlags_.assign(articles_.size(), true);
+        requestUpdate();
+      } else if (selectIndex_ == 2) {
+        for (size_t i = 0; i < selectedFlags_.size(); ++i) {
+          selectedFlags_[i] = !selectedFlags_[i];
+        }
+        requestUpdate();
+      } else if (selectIndex_ == 3) {
+        selectedFlags_.assign(articles_.size(), false);
+        requestUpdate();
+      } else {
+        const int idx = selectIndex_ - kSelectActionCount;
+        if (idx >= 0 && idx < static_cast<int>(selectedFlags_.size())) {
+          selectedFlags_[idx] = !selectedFlags_[idx];
+          requestUpdate();
+        }
+      }
+      return;
+    }
+    buttonNavigator_.onNext([this, totalRows] {
+      selectIndex_ = (selectIndex_ + 1) % totalRows;
+      requestUpdate();
+    });
+    buttonNavigator_.onPrevious([this, totalRows] {
+      selectIndex_ = (selectIndex_ - 1 + totalRows) % totalRows;
       requestUpdate();
     });
     return;
@@ -219,6 +288,9 @@ void NewsActivity::render(RenderLock&&) {
     case ViewMode::SOURCES:
       renderSources();
       break;
+    case ViewMode::SELECT_ARCHIVE:
+      renderSelectArchive();
+      break;
   }
   renderer.displayBuffer(HalDisplay::FAST_REFRESH);
 }
@@ -236,7 +308,7 @@ void NewsActivity::renderMenu() {
   }
 
   const int pad = 18;
-  const int rowH = 68;
+  const int rowH = 60;
   int y = metrics.topPadding + metrics.headerHeight + 20;
   for (int i = 0; i < kMenuCount; ++i) {
     const bool selected = (i == menuIndex_);
@@ -247,7 +319,7 @@ void NewsActivity::renderMenu() {
     }
     const bool ink = !selected;
     std::string label = kMenuItems[i];
-    if (i == 5) {
+    if (i == 6) {
       char buf[32];
       std::snprintf(buf, sizeof(buf), " (%d/%zu on)", enabledCount, NEWS_STORE.sources().size());
       label += buf;
@@ -418,5 +490,75 @@ void NewsActivity::renderSources() {
   }
 
   const auto labels = mappedInput.mapLabels("Done", "Toggle", "Up", "Down");
+  GUI.drawButtonHints(renderer, labels.btn1, labels.btn2, labels.btn3, labels.btn4);
+}
+
+void NewsActivity::renderSelectArchive() {
+  const auto& metrics = UITheme::getInstance().getMetrics();
+  const int pageW = renderer.getScreenWidth();
+  const int pageH = renderer.getScreenHeight();
+
+  int markedCount = 0;
+  for (bool flag : selectedFlags_) {
+    if (flag) ++markedCount;
+  }
+
+  char headerBuf[64];
+  std::snprintf(headerBuf, sizeof(headerBuf), "Archive Selected (%d/%zu)", markedCount, articles_.size());
+  GUI.drawHeader(renderer, Rect{0, metrics.topPadding, pageW, metrics.headerHeight}, headerBuf);
+
+  const int articleCount = static_cast<int>(articles_.size());
+  const int totalRows = kSelectActionCount + articleCount;
+
+  const int pad = 12;
+  const int contentTop = metrics.topPadding + metrics.headerHeight + 10;
+  const int contentH = pageH - contentTop - metrics.buttonHintsHeight - 8;
+  const int rowH = 54;
+  const int maxVis = std::max(1, contentH / rowH);
+  int startIdx = (selectIndex_ >= maxVis) ? (selectIndex_ - maxVis + 1) : 0;
+
+  char archiveLabel[48];
+  std::snprintf(archiveLabel, sizeof(archiveLabel), "Archive Marked (%d)", markedCount);
+  const char* actionLabels[kSelectActionCount] = {
+      archiveLabel,
+      "Mark All",
+      "Invert Selection",
+      "Unmark All",
+  };
+
+  for (int row = 0; row < maxVis && (startIdx + row) < totalRows; ++row) {
+    const int idx = startIdx + row;
+    const int y = contentTop + row * rowH;
+    const bool selected = (idx == selectIndex_);
+
+    if (selected) {
+      renderer.fillRect(pad, y, pageW - pad * 2, rowH - 5, true);
+    } else {
+      renderer.drawRect(pad, y, pageW - pad * 2, rowH - 5, true);
+    }
+    const bool ink = !selected;
+
+    if (idx < kSelectActionCount) {
+      const int textY = y + (rowH - 5 - renderer.getLineHeight(UI_10_FONT_ID)) / 2;
+      renderer.drawText(UI_10_FONT_ID, pad + 12, textY, actionLabels[idx], ink, EpdFontFamily::BOLD);
+    } else {
+      const int aIdx = idx - kSelectActionCount;
+      const auto& art = articles_[aIdx];
+      const bool checked = (aIdx < static_cast<int>(selectedFlags_.size())) && selectedFlags_[aIdx];
+      const std::string line = std::string(checked ? "[x] " : "[ ] ") + art.title;
+      const Rect titleBounds{pad + 10, y + 4, pageW - pad * 2 - 20, renderer.getLineHeight(UI_10_FONT_ID) + 2};
+      UITheme::drawCenteredWrappedText(renderer, titleBounds, UI_10_FONT_ID, line.c_str(), 1, ink,
+                                       checked ? EpdFontFamily::BOLD : EpdFontFamily::REGULAR,
+                                       UITheme::TextVerticalAlignment::TOP);
+      renderer.drawText(SMALL_FONT_ID, pad + 10, y + rowH - 24, art.source.c_str(), ink);
+    }
+  }
+
+  if (articles_.empty()) {
+    renderer.drawCenteredText(UI_10_FONT_ID, contentTop + kSelectActionCount * rowH + 36, "No articles in Today's News",
+                              true);
+  }
+
+  const auto labels = mappedInput.mapLabels("Back", selectIndex_ < kSelectActionCount ? "Run" : "Toggle", "Up", "Down");
   GUI.drawButtonHints(renderer, labels.btn1, labels.btn2, labels.btn3, labels.btn4);
 }
