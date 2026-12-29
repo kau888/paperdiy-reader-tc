@@ -35,10 +35,31 @@ bool parseDate(const char* str, int& year, int& month, int& day) {
   }
   return false;
 }
+bool migrateLegacyFile(const char* srcPath, const char* dstPath) {
+  if (Storage.exists(dstPath) || !Storage.exists(srcPath)) return false;
+  Storage.mkdir("/config");
+  HalFile src = Storage.open(srcPath, O_RDONLY);
+  if (!src) return false;
+  const size_t size = src.fileSize();
+  if (size == 0 || size > 64 * 1024) {
+    src.close();
+    return false;
+  }
+  std::string content(size, '\0');
+  const int n = src.read(content.data(), size);
+  src.close();
+  if (n <= 0) return false;
+  content.resize(static_cast<size_t>(n));
+  HalFile dst = Storage.open(dstPath, O_WRONLY | O_CREAT | O_TRUNC);
+  if (!dst) return false;
+  const bool ok = dst.write(content.data(), content.size()) == content.size();
+  dst.close();
+  return ok;
+}
 }  // namespace
 
 bool CalendarStore::writeSampleFile() {
-  Storage.mkdir("/.crosspoint");
+  Storage.mkdir("/config");
   HalFile file = Storage.open(EVENTS_PATH, O_WRONLY | O_CREAT | O_TRUNC);
   if (!file) {
     LOG_ERR("CAL", "Failed to create sample %s", EVENTS_PATH);
@@ -55,12 +76,14 @@ bool CalendarStore::load() {
   lastError_.clear();
 
   if (!Storage.exists(EVENTS_PATH)) {
-    writeSampleFile();
+    if (!migrateLegacyFile(LEGACY_EVENTS_PATH, EVENTS_PATH)) {
+      writeSampleFile();
+    }
   }
 
   HalFile file = Storage.open(EVENTS_PATH, O_RDONLY);
   if (!file) {
-    lastError_ = "Cannot open /.crosspoint/calendar.json";
+    lastError_ = "Cannot open /config/calendar.json";
     return false;
   }
 

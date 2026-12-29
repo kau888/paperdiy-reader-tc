@@ -16,7 +16,8 @@ struct CalendarEvent {
 
 class CalendarStore {
  public:
-  static constexpr const char* EVENTS_PATH = "/.crosspoint/calendar.json";
+  static constexpr const char* EVENTS_PATH = "/config/calendar.json";
+  static constexpr const char* LEGACY_EVENTS_PATH = "/.crosspoint/calendar.json";
 
   bool load();
   std::vector<std::string> eventsForDate(int year, int month, int day, const lunar::LunarDate& lunar) const;

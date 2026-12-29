@@ -39,7 +39,8 @@ struct WeatherData {
 
 class WeatherStore {
  public:
-  static constexpr const char* CONFIG_PATH = "/.crosspoint/weather.json";
+  static constexpr const char* CONFIG_PATH = "/config/weather.json";
+  static constexpr const char* LEGACY_CONFIG_PATH = "/.crosspoint/weather.json";
   static constexpr const char* CACHE_PATH = "/.crosspoint/weather_cache.json";
 
   bool loadConfig();

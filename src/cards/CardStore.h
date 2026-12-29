@@ -13,10 +13,11 @@ struct LoyaltyCard {
 
 class CardStore {
  public:
-  static constexpr const char* CARDS_PATH = "/.crosspoint/cards.json";
+  static constexpr const char* CARDS_PATH = "/config/cards.json";
+  static constexpr const char* LEGACY_CARDS_PATH = "/.crosspoint/cards.json";
 
-  // Load cards from /.crosspoint/cards.json on the SD card.
-  // If the file does not exist, creates a sample template file so the user can edit it.
+  // Load cards from /config/cards.json on the SD card (auto-migrating from /.crosspoint/cards.json if present).
+  // If neither file exists, creates a sample template file so the user can edit it.
   bool load();
 
   const std::vector<LoyaltyCard>& getCards() const { return cards_; }

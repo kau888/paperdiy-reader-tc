@@ -36,8 +36,30 @@ const char* WeatherStore::weatherCodeText(int code) {
   return "Unknown";
 }
 
+static bool migrateLegacyFile(const char* srcPath, const char* dstPath) {
+  if (Storage.exists(dstPath) || !Storage.exists(srcPath)) return false;
+  Storage.mkdir("/config");
+  HalFile src = Storage.open(srcPath, O_RDONLY);
+  if (!src) return false;
+  const size_t size = src.fileSize();
+  if (size == 0 || size > 16 * 1024) {
+    src.close();
+    return false;
+  }
+  std::string content(size, '\0');
+  const int n = src.read(content.data(), size);
+  src.close();
+  if (n <= 0) return false;
+  content.resize(static_cast<size_t>(n));
+  HalFile dst = Storage.open(dstPath, O_WRONLY | O_CREAT | O_TRUNC);
+  if (!dst) return false;
+  const bool ok = dst.write(content.data(), content.size()) == content.size();
+  dst.close();
+  return ok;
+}
+
 bool WeatherStore::writeSampleConfig() {
-  Storage.mkdir("/.crosspoint");
+  Storage.mkdir("/config");
   HalFile file = Storage.open(CONFIG_PATH, O_WRONLY | O_CREAT | O_TRUNC);
   if (!file) return false;
   const size_t len = std::strlen(kSampleWeatherConfig);
@@ -48,11 +70,13 @@ bool WeatherStore::writeSampleConfig() {
 
 bool WeatherStore::loadConfig() {
   if (!Storage.exists(CONFIG_PATH)) {
-    writeSampleConfig();
+    if (!migrateLegacyFile(LEGACY_CONFIG_PATH, CONFIG_PATH)) {
+      writeSampleConfig();
+    }
   }
   HalFile file = Storage.open(CONFIG_PATH, O_RDONLY);
   if (!file) {
-    lastError_ = "Cannot open weather.json";
+    lastError_ = "Cannot open /config/weather.json";
     return false;
   }
   const size_t size = file.fileSize();

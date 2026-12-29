@@ -148,12 +148,37 @@ void NewsStore::populateDefaultSources() {
   }
 }
 
+static bool migrateLegacyNewsConfig(const char* srcPath, const char* dstPath) {
+  if (Storage.exists(dstPath) || !Storage.exists(srcPath)) return false;
+  Storage.mkdir("/config");
+  HalFile src = Storage.open(srcPath, O_RDONLY);
+  if (!src) return false;
+  const size_t size = src.fileSize();
+  if (size == 0 || size > 64 * 1024) {
+    src.close();
+    return false;
+  }
+  std::string content(size, '\0');
+  const int n = src.read(content.data(), size);
+  src.close();
+  if (n <= 0) return false;
+  content.resize(static_cast<size_t>(n));
+  HalFile dst = Storage.open(dstPath, O_WRONLY | O_CREAT | O_TRUNC);
+  if (!dst) return false;
+  const bool ok = dst.write(content.data(), content.size()) == content.size();
+  dst.close();
+  return ok;
+}
+
 bool NewsStore::loadConfig() {
   ensureDirs();
+  Storage.mkdir("/config");
   if (!Storage.exists(CONFIG_PATH)) {
-    populateDefaultSources();
-    saveConfig();
-    return true;
+    if (!migrateLegacyNewsConfig(LEGACY_CONFIG_PATH, CONFIG_PATH)) {
+      populateDefaultSources();
+      saveConfig();
+      return true;
+    }
   }
 
   HalFile file = Storage.open(CONFIG_PATH, O_RDONLY);
@@ -220,6 +245,7 @@ bool NewsStore::loadConfig() {
 }
 
 bool NewsStore::saveConfig() const {
+  Storage.mkdir("/config");
   Storage.mkdir("/.crosspoint");
   JsonDocument doc;
   doc["schemaVersion"] = CURRENT_SCHEMA_VERSION;

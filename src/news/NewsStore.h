@@ -28,7 +28,8 @@ struct NewsArticle {
 
 class NewsStore {
  public:
-  static constexpr const char* CONFIG_PATH = "/.crosspoint/news.json";
+  static constexpr const char* CONFIG_PATH = "/config/news.json";
+  static constexpr const char* LEGACY_CONFIG_PATH = "/.crosspoint/news.json";
   static constexpr const char* ROOT_DIR = "/.crosspoint/news";
   static constexpr const char* TODAY_DIR = "/.crosspoint/news/today";
   static constexpr const char* ARCHIVE_DIR = "/.crosspoint/news/archive";

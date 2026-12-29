@@ -85,10 +85,10 @@ void CardsActivity::renderList() {
 
   if (cards.empty()) {
     const std::string msg = CARD_STORE.lastError().empty()
-                                ? "No cards in /.crosspoint/cards.json"
+                                ? "No cards in /config/cards.json"
                                 : CARD_STORE.lastError();
     renderer.drawCenteredText(UI_10_FONT_ID, pageH / 2 - 20, msg.c_str(), true);
-    renderer.drawCenteredText(UI_10_FONT_ID, pageH / 2 + 16, "Edit cards.json on SD card", true);
+    renderer.drawCenteredText(UI_10_FONT_ID, pageH / 2 + 16, "Edit /config/cards.json via Wi-Fi", true);
     const auto labels = mappedInput.mapLabels("Back", "Reload", "Up", "Down");
     GUI.drawButtonHints(renderer, labels.btn1, labels.btn2, labels.btn3, labels.btn4);
     return;
