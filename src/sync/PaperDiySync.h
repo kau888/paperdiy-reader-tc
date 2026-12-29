@@ -12,6 +12,17 @@ struct SyncReport {
   int articlesSaved = 0;
   int articlesSkipped = 0;
   std::string message;
+
+  bool allOk() const {
+    return wifiOk && timeOk && weatherOk && newsFeedsOk == newsFeedsTotal;
+  }
+};
+
+struct LastSyncState {
+  std::string ymd;        // YYYY-MM-DD
+  std::string timestamp;  // MM-DD HH:MM
+  bool hasStatus = false;
+  bool ok = false;
 };
 
 namespace paperdiy_sync {
@@ -36,7 +47,9 @@ SyncReport runFullSync(const ProgressCallback& onProgress = nullptr);
 // (default 07:30), and we have not already auto-synced today.
 bool shouldAutoSyncNow();
 
-// Read/write YYYY-MM-DD of last completed sync on SD card.
+// Read/write last sync state on SD card.
+LastSyncState loadLastSyncState();
+void saveLastSyncState(const std::string& ymd, const std::string& timestamp, bool ok);
 std::string loadLastSyncDate();
 void saveLastSyncDate(const std::string& ymd);
 

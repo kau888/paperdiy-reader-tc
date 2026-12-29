@@ -161,11 +161,18 @@ void LauncherActivity::render(RenderLock&&) {
       renderer.drawRect(pad + 1, contentTop + 1, fullW - 2, syncH - 2, true);
     }
     const bool ink = !selected;
+    std::string syncSub = kEntries[0].subtitle;
+    const auto st = paperdiy_sync::loadLastSyncState();
+    if (!st.timestamp.empty()) {
+      syncSub = "Last: " + st.timestamp + (st.hasStatus ? (st.ok ? "  OK" : "  ERR") : "");
+    } else if (!st.ymd.empty()) {
+      syncSub = "Last: " + st.ymd + (st.hasStatus ? (st.ok ? "  OK" : "  ERR") : "");
+    }
     const int blockTop = contentTop + (syncH - titleH - subH - 6) / 2;
     const int tw = renderer.getTextWidth(UI_12_FONT_ID, kEntries[0].title, EpdFontFamily::BOLD);
-    const int sw = renderer.getTextWidth(UI_10_FONT_ID, kEntries[0].subtitle);
+    const int sw = renderer.getTextWidth(UI_10_FONT_ID, syncSub.c_str());
     renderer.drawText(UI_12_FONT_ID, pad + (fullW - tw) / 2, blockTop, kEntries[0].title, ink, EpdFontFamily::BOLD);
-    renderer.drawText(UI_10_FONT_ID, pad + (fullW - sw) / 2, blockTop + titleH + 6, kEntries[0].subtitle, ink);
+    renderer.drawText(UI_10_FONT_ID, pad + (fullW - sw) / 2, blockTop + titleH + 6, syncSub.c_str(), ink);
   }
 
   // 2-column x 3-row tile grid for the remaining 6 items

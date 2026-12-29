@@ -85,27 +85,51 @@ bool syncSystemClockNtp(int maxWaitMs = 6000) {
 
 }  // namespace
 
-std::string loadLastSyncDate() {
+LastSyncState loadLastSyncState() {
+  LastSyncState st;
   HalFile file = Storage.open(SYNC_STATE_PATH, O_RDONLY);
-  if (!file) return "";
-  char buf[32] = {};
+  if (!file) return st;
+  char buf[96] = {};
   const int n = file.read(buf, sizeof(buf) - 1);
   file.close();
-  if (n <= 0) return "";
+  if (n <= 0) return st;
   std::string s(buf, static_cast<size_t>(n));
   while (!s.empty() && (s.back() == '\n' || s.back() == '\r' || s.back() == ' ')) {
     s.pop_back();
   }
-  return s;
+  const size_t p1 = s.find('|');
+  if (p1 == std::string::npos) {
+    // Legacy format: just YYYY-MM-DD
+    st.ymd = s;
+    return st;
+  }
+  st.ymd = s.substr(0, p1);
+  const size_t p2 = s.find('|', p1 + 1);
+  if (p2 == std::string::npos) {
+    st.timestamp = s.substr(p1 + 1);
+    return st;
+  }
+  st.timestamp = s.substr(p1 + 1, p2 - p1 - 1);
+  const std::string status = s.substr(p2 + 1);
+  st.hasStatus = true;
+  st.ok = (status == "OK");
+  return st;
 }
 
-void saveLastSyncDate(const std::string& ymd) {
-  if (ymd.empty()) return;
+void saveLastSyncState(const std::string& ymd, const std::string& timestamp, bool ok) {
   Storage.mkdir("/.crosspoint");
   HalFile file = Storage.open(SYNC_STATE_PATH, O_WRONLY | O_CREAT | O_TRUNC);
   if (!file) return;
-  file.write(ymd.data(), ymd.size());
+  const std::string line = ymd + "|" + timestamp + "|" + (ok ? "OK" : "ERR");
+  file.write(line.data(), line.size());
   file.close();
+}
+
+std::string loadLastSyncDate() { return loadLastSyncState().ymd; }
+
+void saveLastSyncDate(const std::string& ymd) {
+  if (ymd.empty()) return;
+  saveLastSyncState(ymd, "", true);
 }
 
 bool connectSavedWifi(unsigned long timeoutMs, std::string& outSsid) {
@@ -231,8 +255,20 @@ SyncReport runFullSync(const ProgressCallback& onProgress) {
   disconnectWifi();
 
   const std::string ymd = todayYmd();
-  if (!ymd.empty()) {
-    saveLastSyncDate(ymd);
+  std::string ts;
+  {
+    const time_t nowT = std::time(nullptr);
+    if (nowT >= 1700000000) {
+      struct tm tmLocal {};
+      localtime_r(&nowT, &tmLocal);
+      char tsBuf[24];
+      std::snprintf(tsBuf, sizeof(tsBuf), "%02d-%02d %02d:%02d", tmLocal.tm_mon + 1, tmLocal.tm_mday,
+                    tmLocal.tm_hour, tmLocal.tm_min);
+      ts = tsBuf;
+    }
+  }
+  if (!ymd.empty() || !ts.empty()) {
+    saveLastSyncState(ymd, ts, report.allOk());
   }
 
   char msg[160];

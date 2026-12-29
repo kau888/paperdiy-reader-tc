@@ -12,6 +12,7 @@ class SyncActivity final : public Activity {
   std::string statusLine_ = "Starting sync...";
   SyncReport report_;
   bool started_ = false;
+  unsigned long doneAtMs_ = 0;
 
  public:
   explicit SyncActivity(GfxRenderer& renderer, MappedInputManager& mappedInput)

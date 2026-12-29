@@ -12,6 +12,7 @@ void SyncActivity::onEnter() {
   state_ = State::RUNNING;
   statusLine_ = "Starting sync...";
   started_ = false;
+  doneAtMs_ = 0;
   requestUpdate();
 }
 
@@ -28,12 +29,17 @@ void SyncActivity::loop() {
     {
       RenderLock lock(*this);
       state_ = State::DONE;
+      doneAtMs_ = millis();
     }
     requestUpdate();
     return;
   }
 
   if (state_ == State::DONE) {
+    if (report_.allOk() && (millis() - doneAtMs_) >= 1500) {
+      onGoHome();
+      return;
+    }
     if (mappedInput.wasReleased(MappedInputManager::Button::Back) ||
         mappedInput.wasReleased(MappedInputManager::Button::Confirm)) {
       onGoHome();
