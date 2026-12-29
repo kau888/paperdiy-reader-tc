@@ -135,7 +135,7 @@ void CalendarActivity::renderMonthView() {
   const int totalDays = lunar::daysInSolarMonth(year_, month_);
   const int rows = (firstDow + totalDays + 6) / 7;
   const int cellsTop = gridTop + weekdayH + 4;
-  const int cellH = std::min(80, (pageH - cellsTop - 275) / std::max(5, rows));
+  const int cellH = std::min(74, (pageH - cellsTop - 330) / std::max(5, rows));
 
   for (int d = 1; d <= totalDays; ++d) {
     const int slot = firstDow + (d - 1);
@@ -208,11 +208,20 @@ void CalendarActivity::renderMonthView() {
   renderer.drawText(UI_10_FONT_ID, pad + 6, detailY, lunarLine.c_str(), true);
   detailY += renderer.getLineHeight(UI_10_FONT_ID) + 6;
 
-  // Compact 1-line 通勝 summary
+  // Compact 通勝 summary + 宜 / 忌
   if (ts.valid) {
     const std::string tsLine = ts.dayPillar + " · " + ts.officer + " · " + ts.clashSimple;
     renderer.drawText(UI_10_FONT_ID, pad + 6, detailY, tsLine.c_str(), true, EpdFontFamily::BOLD);
     detailY += renderer.getLineHeight(UI_10_FONT_ID) + 6;
+
+    const int line10 = renderer.getLineHeight(UI_10_FONT_ID);
+    const std::string yiLine = std::string("宜: ") + ts.yi;
+    renderer.drawText(UI_10_FONT_ID, pad + 6, detailY, yiLine.c_str(), true);
+    detailY += line10 + 4;
+
+    const std::string jiLine = std::string("忌: ") + ts.ji;
+    renderer.drawText(UI_10_FONT_ID, pad + 6, detailY, jiLine.c_str(), true);
+    detailY += line10 + 6;
   }
 
   if (!clockSynced_) {
