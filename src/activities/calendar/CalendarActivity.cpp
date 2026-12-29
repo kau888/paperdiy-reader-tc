@@ -257,13 +257,14 @@ void CalendarActivity::renderDetailView() {
 
   const int pad = metrics.contentSidePadding + 8;
   const int contentW = pageW - pad * 2;
+  const int lineSmall = renderer.getLineHeight(SMALL_FONT_ID);
   const int line10 = renderer.getLineHeight(UI_10_FONT_ID);
   const int line12 = renderer.getLineHeight(UI_12_FONT_ID);
-  int y = metrics.topPadding + metrics.headerHeight + 20;
+  int y = metrics.topPadding + metrics.headerHeight + 14;
 
   // Lunar date + festival/solar term banner
   renderer.drawText(UI_12_FONT_ID, pad, y, lunar::formatFullTC(ld).c_str(), true, EpdFontFamily::BOLD);
-  y += line12 + 8;
+  y += line12 + 4;
 
   std::string tags = lunar::formatYearGanzhiZodiacTC(ld.year);
   if (const char* fest = lunar::festivalTC(ld)) {
@@ -275,60 +276,80 @@ void CalendarActivity::renderDetailView() {
     tags += ts.solarTerm;
   }
   renderer.drawText(UI_10_FONT_ID, pad, y, tags.c_str(), true);
-  y += line10 + 14;
+  y += line10 + 10;
   renderer.drawLine(pad, y, pageW - pad, y, true);
-  y += 14;
+  y += 10;
 
   if (ts.valid) {
     // Pillars
     const std::string pillars = "干支: " + ts.yearPillar + "  " + ts.monthPillar + "  " + ts.dayPillar;
     renderer.drawText(UI_12_FONT_ID, pad, y, pillars.c_str(), true, EpdFontFamily::BOLD);
-    y += line12 + 10;
+    y += line12 + 6;
 
     // 建除 & 納音
     const std::string officerLine = std::string("建除: ") + ts.officer + "日    五行: " + ts.nayin;
     renderer.drawText(UI_10_FONT_ID, pad, y, officerLine.c_str(), true);
-    y += line10 + 10;
+    y += line10 + 6;
 
     // 沖煞
     const std::string clashLine = "沖煞: " + ts.clashFull;
     renderer.drawText(UI_10_FONT_ID, pad, y, clashLine.c_str(), true);
-    y += line10 + 14;
+    y += line10 + 10;
 
     renderer.drawLine(pad, y, pageW - pad, y, true);
-    y += 14;
+    y += 10;
 
     // 宜
     renderer.drawText(UI_12_FONT_ID, pad, y, "宜", true, EpdFontFamily::BOLD);
-    const Rect yiBounds{pad + 38, y, contentW - 38, line10 * 3};
-    UITheme::drawCenteredWrappedText(renderer, yiBounds, UI_10_FONT_ID, ts.yi, 3, true, EpdFontFamily::REGULAR,
+    const Rect yiBounds{pad + 36, y, contentW - 36, line10 * 2 + 4};
+    UITheme::drawCenteredWrappedText(renderer, yiBounds, UI_10_FONT_ID, ts.yi, 2, true, EpdFontFamily::REGULAR,
                                      UITheme::TextVerticalAlignment::TOP);
-    y += line10 * 2 + 18;
+    y += line10 * 2 + 8;
 
     // 忌
     renderer.drawText(UI_12_FONT_ID, pad, y, "忌", true, EpdFontFamily::BOLD);
-    const Rect jiBounds{pad + 38, y, contentW - 38, line10 * 3};
-    UITheme::drawCenteredWrappedText(renderer, jiBounds, UI_10_FONT_ID, ts.ji, 3, true, EpdFontFamily::REGULAR,
+    const Rect jiBounds{pad + 36, y, contentW - 36, line10 * 2 + 4};
+    UITheme::drawCenteredWrappedText(renderer, jiBounds, UI_10_FONT_ID, ts.ji, 2, true, EpdFontFamily::REGULAR,
                                      UITheme::TextVerticalAlignment::TOP);
-    y += line10 * 2 + 18;
+    y += line10 * 2 + 10;
 
     renderer.drawLine(pad, y, pageW - pad, y, true);
-    y += 14;
+    y += 10;
 
-    // 吉時
-    const std::string luckyLine = "吉時: " + ts.luckyHours;
-    renderer.drawText(UI_10_FONT_ID, pad, y, luckyLine.c_str(), true, EpdFontFamily::BOLD);
-    y += line10 + 14;
+    // All 12 double-hour slots (2 columns x 6 rows)
+    renderer.drawText(UI_10_FONT_ID, pad, y, "十二時辰 (黃道吉 / 黑道凶):", true, EpdFontFamily::BOLD);
+    y += line10 + 6;
+
+    const int colGap = 12;
+    const int colW = (contentW - colGap) / 2;
+    const int slotH = lineSmall + 10;
+    for (int h = 0; h < 12; ++h) {
+      const int row = h % 6;
+      const int col = h / 6;
+      const int sx = pad + col * (colW + colGap);
+      const int sy = y + row * slotH;
+      const auto& slot = ts.hours[h];
+
+      if (slot.isLucky) {
+        renderer.drawRect(sx, sy, colW, slotH - 3, true);
+      }
+      char slotBuf[64];
+      std::snprintf(slotBuf, sizeof(slotBuf), "%s %s %s(%s)", slot.branch, slot.timeRange,
+                    slot.isLucky ? "吉" : "凶", slot.deity);
+      renderer.drawText(SMALL_FONT_ID, sx + 6, sy + 4, slotBuf, true,
+                        slot.isLucky ? EpdFontFamily::BOLD : EpdFontFamily::REGULAR);
+    }
+    y += 6 * slotH + 8;
   }
 
   // Events for the day
   const auto events = CALENDAR_STORE.eventsForDate(year_, month_, day_, ld);
-  const int maxY = pageH - metrics.buttonHintsHeight - 10;
+  const int maxY = pageH - metrics.buttonHintsHeight - 8;
   if (!events.empty() && y + line10 < maxY) {
     renderer.drawLine(pad, y, pageW - pad, y, true);
-    y += 12;
+    y += 8;
     renderer.drawText(UI_10_FONT_ID, pad, y, "日程:", true, EpdFontFamily::BOLD);
-    y += line10 + 6;
+    y += line10 + 4;
     for (const auto& ev : events) {
       if (y + line10 > maxY) break;
       const std::string line = std::string("• ") + ev;

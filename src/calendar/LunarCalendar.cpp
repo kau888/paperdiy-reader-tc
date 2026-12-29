@@ -297,14 +297,34 @@ TungShingInfo getTungShing(int year, int month, int day) {
   const std::string clashGz = std::string(kStemsTC[clashStem]) + kBranchesTC[clashBranch];
   const char* shaDir = kShaDirTC[dayBranch];
 
-  // 黃道吉時 (12 神: 青龍=0, 明堂=1, 金匱=4, 天德=5, 玉堂=7, 司命=10 are auspicious)
-  // 青龍 starts at branch index ((dayBranch % 6) * 2).
-  static constexpr int kLuckyOffsets[6] = {0, 1, 4, 5, 7, 10};
+  // 十二時辰 (黃道吉時 / 黑道凶時)
+  // 十二神 starting at 青龍 = (dayBranch % 6) * 2
+  static constexpr const char* kHourRanges[12] = {
+      "11p-1a", "1a-3a",  "3a-5a",  "5a-7a",  "7a-9a",   "9a-11a",
+      "11a-1p", "1p-3p",  "3p-5p",  "5p-7p",  "7p-9p",   "9p-11p",
+  };
+  static constexpr const char* kTwelveDeities[12] = {
+      "青龍", "明堂", "天刑", "朱雀", "金匱", "天德",
+      "白虎", "玉堂", "天牢", "玄武", "司命", "勾陳",
+  };
+  static constexpr bool kDeityLucky[12] = {
+      true,  true,  false, false, true,  true,
+      false, true,  false, false, true,  false,
+  };
   const int qingLongStart = (dayBranch % 6) * 2;
   std::string lucky;
-  for (int i = 0; i < 6; ++i) {
-    if (i > 0) lucky += " ";
-    lucky += kBranchesTC[(qingLongStart + kLuckyOffsets[i]) % 12];
+  for (int h = 0; h < 12; ++h) {
+    const int deityIdx = (h - qingLongStart + 12) % 12;
+    HourSlot slot;
+    slot.branch = kBranchesTC[h];
+    slot.timeRange = kHourRanges[h];
+    slot.deity = kTwelveDeities[deityIdx];
+    slot.isLucky = kDeityLucky[deityIdx];
+    info.hours[h] = slot;
+    if (slot.isLucky) {
+      if (!lucky.empty()) lucky += " ";
+      lucky += slot.branch;
+    }
   }
 
   info.valid = true;

@@ -1,5 +1,6 @@
 #pragma once
 
+#include <array>
 #include <cstdint>
 #include <string>
 
@@ -11,6 +12,13 @@ struct LunarDate {
   int day = 0;           // 1..30
   bool isLeap = false;   // true if leap month
   bool valid = false;
+};
+
+struct HourSlot {
+  const char* branch = "";     // e.g. "子"
+  const char* timeRange = "";  // e.g. "11p-1a"
+  const char* deity = "";      // e.g. "青龍"
+  bool isLucky = false;        // true = 吉 (黃道), false = 凶 (黑道)
 };
 
 struct TungShingInfo {
@@ -28,6 +36,7 @@ struct TungShingInfo {
   const char* yi = "";       // 宜
   const char* ji = "";       // 忌
   std::string luckyHours;    // 吉時, e.g. "子 丑 卯 午 申 酉"
+  std::array<HourSlot, 12> hours{};  // All 12 double-hour slots (子..亥)
 };
 
 // Convert Gregorian date (1900-01-31 through 2100-12-31) to Chinese Lunar date.
