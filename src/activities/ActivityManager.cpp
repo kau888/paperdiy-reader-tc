@@ -19,11 +19,17 @@
 #include "boot_sleep/BootActivity.h"
 #include "boot_sleep/SleepActivity.h"
 #include "browser/OpdsBookBrowserActivity.h"
+#include "calendar/CalendarStore.h"
+#include "calendar/LunarCalendar.h"
+#include "cards/CardStore.h"
 #include "components/HeaderBackTapTarget.h"
 #include "components/UiAppHelpers.h"
+#include "calendar/CalendarActivity.h"
+#include "cards/CardsActivity.h"
 #include "home/CrashActivity.h"
 #include "home/FileBrowserActivity.h"
 #include "home/HomeActivity.h"
+#include "home/LauncherActivity.h"
 #include "library/LibraryListActivity.h"
 #include "network/CrossPointWebServerActivity.h"
 #include "network/UsbDriveActivity.h"
@@ -372,6 +378,15 @@ void ActivityManager::goToFullScreenMessage(std::string message, EpdFontFamily::
   replaceActivity(std::make_unique<FullScreenMessageActivity>(renderer, mappedInput, std::move(message), style));
 }
 
+void ActivityManager::goToBooks(HomeMenuItem initialMenuItem, bool cleanInitialRefresh) {
+  if (BoardConfig::isEegoA4() && isReaderActivity()) cleanInitialRefresh = true;
+  replaceActivity(std::make_unique<HomeActivity>(renderer, mappedInput, initialMenuItem, cleanInitialRefresh));
+}
+
+void ActivityManager::goToCards() { replaceActivity(std::make_unique<CardsActivity>(renderer, mappedInput)); }
+
+void ActivityManager::goToCalendar() { replaceActivity(std::make_unique<CalendarActivity>(renderer, mappedInput)); }
+
 void ActivityManager::goHome(HomeMenuItem initialMenuItem, bool cleanInitialRefresh) {
   if (initialMenuItem == HomeMenuItem::NONE && currentActivity) {
     const auto& activityName = currentActivity->name;
@@ -387,12 +402,24 @@ void ActivityManager::goHome(HomeMenuItem initialMenuItem, bool cleanInitialRefr
       initialMenuItem = HomeMenuItem::FILE_TRANSFER;
     } else if (activityName == "Settings" || activityName == "SettingsList") {
       initialMenuItem = HomeMenuItem::SETTINGS_MENU;
+    } else if (activityName == "Cards") {
+      initialMenuItem = HomeMenuItem::CARDS;
+    } else if (activityName == "Calendar") {
+      initialMenuItem = HomeMenuItem::CALENDAR;
     }
   }
-  // EEGO A4: after a gray reader page, a fast refresh leaves the page ghosting
-  // in Home's dithered areas.
-  if (BoardConfig::isEegoA4() && isReaderActivity()) cleanInitialRefresh = true;
-  replaceActivity(std::make_unique<HomeActivity>(renderer, mappedInput, initialMenuItem, cleanInitialRefresh));
+#if FREEINK_DEVICE_PAPERDIY
+  const bool openBooksSubmenu = (initialMenuItem == HomeMenuItem::FILE_BROWSER ||
+                                 initialMenuItem == HomeMenuItem::LIBRARY ||
+                                 initialMenuItem == HomeMenuItem::PLUGINS ||
+                                 initialMenuItem == HomeMenuItem::OPDS_BROWSER ||
+                                 initialMenuItem == HomeMenuItem::FILE_TRANSFER);
+  if (!openBooksSubmenu) {
+    replaceActivity(std::make_unique<LauncherActivity>(renderer, mappedInput, initialMenuItem));
+    return;
+  }
+#endif
+  goToBooks(initialMenuItem, cleanInitialRefresh);
 }
 void ActivityManager::goToCrashReport() { replaceActivity(std::make_unique<CrashActivity>(renderer, mappedInput)); }
 

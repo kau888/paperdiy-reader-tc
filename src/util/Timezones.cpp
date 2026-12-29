@@ -147,7 +147,11 @@ uint8_t activeIndex() {
       if (TABLE[i].stdOffsetQ == legacyQ) return static_cast<uint8_t>(i);
     }
   }
+#if FREEINK_DEVICE_PAPERDIY
+  return 8;  // New York / Toronto (EST5EDT, default for PaperDIY)
+#else
   return UTC_INDEX;
+#endif
 }
 
 void formatOffset(const uint8_t index, char* buf, const size_t bufSize) {
