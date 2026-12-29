@@ -341,9 +341,10 @@ void NewsActivity::renderSources() {
   const int pageW = renderer.getScreenWidth();
   const int pageH = renderer.getScreenHeight();
 
-  GUI.drawHeader(renderer, Rect{0, metrics.topPadding, pageW, metrics.headerHeight}, "News Sources (20)");
-
   const auto& srcs = NEWS_STORE.sources();
+  char headerBuf[48];
+  std::snprintf(headerBuf, sizeof(headerBuf), "News Sources (%zu)", srcs.size());
+  GUI.drawHeader(renderer, Rect{0, metrics.topPadding, pageW, metrics.headerHeight}, headerBuf);
   const int pad = 12;
   const int contentTop = metrics.topPadding + metrics.headerHeight + 10;
   const int contentH = pageH - contentTop - metrics.buttonHintsHeight - 8;

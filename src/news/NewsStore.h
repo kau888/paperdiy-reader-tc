@@ -2,6 +2,7 @@
 
 #include <cstdint>
 #include <string>
+#include <unordered_set>
 #include <vector>
 
 #include "news/RssParser.h"
@@ -31,6 +32,7 @@ class NewsStore {
   static constexpr const char* TODAY_DIR = "/.crosspoint/news/today";
   static constexpr const char* ARCHIVE_DIR = "/.crosspoint/news/archive";
   static constexpr const char* SAVED_DIR = "/.crosspoint/news/saved";
+  static constexpr int CURRENT_SCHEMA_VERSION = 2;
 
   enum class Folder { TODAY, SAVED, ARCHIVE };
 
@@ -42,8 +44,20 @@ class NewsStore {
   // Move all articles from today/ into archive/, then delete archive/ files older than archiveDays_.
   void rotateAndPruneArchive(int64_t nowEpoch);
 
-  // Save a fetched article into today/.
-  bool writeTodayArticle(const NewsSource& src, const RssItem& item, int64_t nowEpoch, size_t seq);
+  // Compute stable 8-hex-char article hash (independent of list order or fetch timestamp).
+  static std::string computeArticleHash(const NewsSource& src, const RssItem& item);
+
+  // Extract 8-hex-char hash from "<epoch>_<hash>.txt", or empty if format doesn't match.
+  static std::string extractHashFromFilename(const std::string& filename);
+
+  // Collect all article hashes currently present in today/, saved/, and archive/.
+  std::unordered_set<std::string> collectExistingHashes() const;
+
+  // Save a fetched article into today/ unless its hash is already in `knownHashes`.
+  // When written, inserts the hash into `knownHashes` so duplicates in the same sync are skipped.
+  // Sets *skippedDuplicate = true (if non-null) when skipped because a copy already exists.
+  bool writeTodayArticle(const NewsSource& src, const RssItem& item, int64_t nowEpoch,
+                         std::unordered_set<std::string>& knownHashes, bool* skippedDuplicate = nullptr);
 
   // List articles in a folder (newest first).
   std::vector<NewsArticle> listArticles(Folder folder) const;
@@ -64,6 +78,7 @@ class NewsStore {
 
  private:
   void populateDefaultSources();
+  void collectHashesInDir(const char* dirPath, std::unordered_set<std::string>& out) const;
   static const char* folderPath(Folder folder);
   static bool readArticleFile(const std::string& fullPath, const std::string& filename, NewsArticle& out);
   static uint32_t fnv1a(const std::string& s);

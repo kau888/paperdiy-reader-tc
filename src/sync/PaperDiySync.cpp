@@ -204,6 +204,7 @@ SyncReport runFullSync(const ProgressCallback& onProgress) {
   // 3. News rotation (today -> archive, prune archive > archiveDays)
   emit("Archiving old news...");
   NEWS_STORE.rotateAndPruneArchive(nowEpoch);
+  auto existingHashes = NEWS_STORE.collectExistingHashes();
 
   // 4. Fetch enabled RSS feeds
   const auto& sources = NEWS_STORE.sources();
@@ -218,8 +219,11 @@ SyncReport runFullSync(const ProgressCallback& onProgress) {
     if (items.empty()) continue;
     ++report.newsFeedsOk;
     for (size_t i = 0; i < items.size(); ++i) {
-      if (NEWS_STORE.writeTodayArticle(src, items[i], nowEpoch, i)) {
+      bool skipped = false;
+      if (NEWS_STORE.writeTodayArticle(src, items[i], nowEpoch, existingHashes, &skipped)) {
         ++report.articlesSaved;
+      } else if (skipped) {
+        ++report.articlesSkipped;
       }
     }
   }
@@ -231,9 +235,10 @@ SyncReport runFullSync(const ProgressCallback& onProgress) {
     saveLastSyncDate(ymd);
   }
 
-  char msg[128];
-  std::snprintf(msg, sizeof(msg), "Time:%s  Weather:%s  News:%d/%d (%d items)", report.timeOk ? "OK" : "ERR",
-                report.weatherOk ? "OK" : "ERR", report.newsFeedsOk, report.newsFeedsTotal, report.articlesSaved);
+  char msg[160];
+  std::snprintf(msg, sizeof(msg), "Time:%s  Weather:%s  News:%d/%d (%d new, %d dup)", report.timeOk ? "OK" : "ERR",
+                report.weatherOk ? "OK" : "ERR", report.newsFeedsOk, report.newsFeedsTotal, report.articlesSaved,
+                report.articlesSkipped);
   report.message = msg;
   return report;
 }

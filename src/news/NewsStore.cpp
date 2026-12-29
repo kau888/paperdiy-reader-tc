@@ -20,16 +20,17 @@ struct DefaultFeed {
   bool enabled;
 };
 
-// 20 popular free public RSS feeds:
-// Tech, IT, Science in Traditional Chinese; USA and local NYC in English.
-constexpr DefaultFeed kDefaultFeeds[20] = {
-    // Tech (4, Traditional Chinese)
+// 30 free public RSS/Atom feeds:
+// Tech, IT, Science, Hong Kong, Taiwan in Traditional Chinese; USA and local NYC in English.
+constexpr DefaultFeed kDefaultFeeds[] = {
+    // Tech (5, Traditional Chinese)
     {"TechNews 科技新報", "Tech", "https://technews.tw/feed/", true},
     {"Inside 硬塞的", "Tech", "https://www.inside.com.tw/feed/rss", false},
     {"T客邦", "Tech", "https://www.techbang.com/rss.xml", false},
     {"Unwire.hk", "Tech", "https://unwire.hk/feed/", false},
+    {"中央社 科技", "Tech", "https://feeds.feedburner.com/rsscna/technology", false},
     // IT (4, Traditional Chinese)
-    {"iThome 新聞", "IT", "https://www.ithome.com.tw/rss", true},
+    {"iThome 新聞", "IT", "https://www.ithome.com.tw/rss.xml", true},
     {"iThome 資安", "IT", "https://www.ithome.com.tw/rss/security", false},
     {"數位時代", "IT", "https://www.bnext.com.tw/rss", false},
     {"癮科技 Cool3c", "IT", "https://www.cool3c.com/rss", false},
@@ -38,6 +39,17 @@ constexpr DefaultFeed kDefaultFeeds[20] = {
     {"科技大觀園", "Science", "https://scitechvista.nat.gov.tw/RSS/Article", false},
     {"科學人雜誌", "Science", "https://sa.ylib.com/rss/rss.xml", false},
     {"明日科學", "Science", "https://tomorrowsci.com/feed/", false},
+    // Hong Kong (6, Traditional Chinese)
+    {"RTHK 香港電台本地", "HK", "https://rthk.hk/rthk/news/rss/c_expressnews_clocal.xml", true},
+    {"RTHK 香港電台國際", "HK", "https://rthk.hk/rthk/news/rss/c_expressnews_cinternational.xml", false},
+    {"RTHK 香港電台財經", "HK", "https://rthk.hk/rthk/news/rss/c_expressnews_cfinance.xml", false},
+    {"明報即時 兩岸", "HK", "https://news.mingpao.com/rss/ins/s00004.xml", false},
+    {"明報即時 國際", "HK", "https://news.mingpao.com/rss/ins/s00005.xml", false},
+    {"BBC News 中文", "HK", "https://feeds.bbci.co.uk/zhongwen/trad/rss.xml", true},
+    // Taiwan (3, Traditional Chinese)
+    {"中央社 財經", "TW", "https://feeds.feedburner.com/rsscna/finance", false},
+    {"自由時報 即時", "TW", "https://news.ltn.com.tw/rss/all.xml", false},
+    {"公視新聞 PTS", "TW", "https://about.pts.org.tw/rss/XML/newsfeed.xml", false},
     // USA (4, English)
     {"NPR News", "USA", "https://feeds.npr.org/1001/rss.xml", true},
     {"PBS NewsHour", "USA", "https://www.pbs.org/newshour/feeds/rss/headlines", false},
@@ -59,6 +71,48 @@ uint32_t NewsStore::fnv1a(const std::string& s) {
     h *= 16777619u;
   }
   return h;
+}
+
+std::string NewsStore::computeArticleHash(const NewsSource& src, const RssItem& item) {
+  const std::string key = src.name + "|" + (item.link.empty() ? item.title : item.link);
+  char buf[16];
+  std::snprintf(buf, sizeof(buf), "%08lx", static_cast<unsigned long>(fnv1a(key)));
+  return std::string(buf);
+}
+
+std::string NewsStore::extractHashFromFilename(const std::string& filename) {
+  const size_t under = filename.find('_');
+  if (under == std::string::npos) return "";
+  const size_t dot = filename.find('.', under + 1);
+  if (dot == std::string::npos || dot <= under + 1) return "";
+  return filename.substr(under + 1, dot - under - 1);
+}
+
+void NewsStore::collectHashesInDir(const char* dirPath, std::unordered_set<std::string>& out) const {
+  HalFile dir = Storage.open(dirPath, O_RDONLY);
+  if (!dir || !dir.isDirectory()) return;
+  while (true) {
+    HalFile entry = dir.openNextFile();
+    if (!entry) break;
+    if (!entry.isDirectory()) {
+      char nameBuf[128] = {};
+      entry.getName(nameBuf, sizeof(nameBuf));
+      if (nameBuf[0] != '\0') {
+        const std::string hash = extractHashFromFilename(nameBuf);
+        if (!hash.empty()) out.insert(hash);
+      }
+    }
+    entry.close();
+  }
+  dir.close();
+}
+
+std::unordered_set<std::string> NewsStore::collectExistingHashes() const {
+  std::unordered_set<std::string> hashes;
+  collectHashesInDir(TODAY_DIR, hashes);
+  collectHashesInDir(SAVED_DIR, hashes);
+  collectHashesInDir(ARCHIVE_DIR, hashes);
+  return hashes;
 }
 
 const char* NewsStore::folderPath(Folder folder) {
@@ -83,7 +137,7 @@ void NewsStore::ensureDirs() {
 
 void NewsStore::populateDefaultSources() {
   sources_.clear();
-  sources_.reserve(20);
+  sources_.reserve(sizeof(kDefaultFeeds) / sizeof(kDefaultFeeds[0]));
   for (const auto& f : kDefaultFeeds) {
     NewsSource s;
     s.name = f.name;
@@ -134,6 +188,15 @@ bool NewsStore::loadConfig() {
   maxItemsPerFeed_ = std::clamp(doc["maxItemsPerFeed"] | 10, 1, 25);
   archiveDays_ = std::clamp(doc["archiveDays"] | 2, 1, 14);
 
+  const int schemaVersion = doc["schemaVersion"] | 1;
+  if (schemaVersion < CURRENT_SCHEMA_VERSION) {
+    // Auto-migrate older news.json to the new 30-source TC (HK/TW) + EN (US/NYC) defaults.
+    LOG_INF("NEWS", "Migrating news.json from schema v%d to v%d", schemaVersion, CURRENT_SCHEMA_VERSION);
+    populateDefaultSources();
+    saveConfig();
+    return true;
+  }
+
   sources_.clear();
   JsonArray arr = doc["sources"].as<JsonArray>();
   if (!arr.isNull()) {
@@ -151,6 +214,7 @@ bool NewsStore::loadConfig() {
   }
   if (sources_.empty()) {
     populateDefaultSources();
+    saveConfig();
   }
   return true;
 }
@@ -158,6 +222,7 @@ bool NewsStore::loadConfig() {
 bool NewsStore::saveConfig() const {
   Storage.mkdir("/.crosspoint");
   JsonDocument doc;
+  doc["schemaVersion"] = CURRENT_SCHEMA_VERSION;
   doc["autoSyncOnUsb"] = autoSyncOnUsb_;
   doc["autoSyncHour"] = autoSyncHour_;
   doc["autoSyncMinute"] = autoSyncMinute_;
@@ -255,12 +320,19 @@ void NewsStore::rotateAndPruneArchive(int64_t nowEpoch) {
   }
 }
 
-bool NewsStore::writeTodayArticle(const NewsSource& src, const RssItem& item, int64_t nowEpoch, size_t seq) {
+bool NewsStore::writeTodayArticle(const NewsSource& src, const RssItem& item, int64_t nowEpoch,
+                                  std::unordered_set<std::string>& knownHashes, bool* skippedDuplicate) {
+  if (skippedDuplicate) *skippedDuplicate = false;
   ensureDirs();
-  const uint32_t hash = fnv1a(src.name + "|" + item.title + "|" + std::to_string(seq));
+
+  const std::string hash = computeArticleHash(src, item);
+  if (knownHashes.count(hash) > 0) {
+    if (skippedDuplicate) *skippedDuplicate = true;
+    return false;
+  }
+
   char nameBuf[96];
-  std::snprintf(nameBuf, sizeof(nameBuf), "%lld_%08lx.txt", static_cast<long long>(nowEpoch),
-                static_cast<unsigned long>(hash));
+  std::snprintf(nameBuf, sizeof(nameBuf), "%lld_%s.txt", static_cast<long long>(nowEpoch), hash.c_str());
   const std::string fullPath = std::string(TODAY_DIR) + "/" + nameBuf;
 
   std::string body;
@@ -276,7 +348,11 @@ bool NewsStore::writeTodayArticle(const NewsSource& src, const RssItem& item, in
   if (!file) return false;
   const size_t written = file.write(body.data(), body.size());
   file.close();
-  return written == body.size();
+  if (written == body.size()) {
+    knownHashes.insert(hash);
+    return true;
+  }
+  return false;
 }
 
 bool NewsStore::readArticleFile(const std::string& fullPath, const std::string& filename, NewsArticle& out) {
@@ -346,7 +422,7 @@ std::vector<NewsArticle> NewsStore::listArticles(Folder folder) const {
     if (readArticleFile(dirPath + "/" + name, name, art)) {
       articles.push_back(std::move(art));
     }
-    if (articles.size() >= 120) break;
+    if (articles.size() >= 150) break;
   }
   return articles;
 }

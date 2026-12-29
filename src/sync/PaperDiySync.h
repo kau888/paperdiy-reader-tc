@@ -10,6 +10,7 @@ struct SyncReport {
   int newsFeedsOk = 0;
   int newsFeedsTotal = 0;
   int articlesSaved = 0;
+  int articlesSkipped = 0;
   std::string message;
 };
 
