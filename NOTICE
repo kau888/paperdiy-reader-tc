@@ -47,3 +47,25 @@ The PaperDIY board profile, BoardPaperDiy support library, documentation and
 the changes in this repository are:
   Copyright (c) 2026 PaperDIY Reader contributors
   License: MIT (see LICENSE)
+
+Additional references in this Traditional Chinese / utility fork:
+  PaperDIY port baseline:
+    https://github.com/dcarnicer/paperdiy-reader
+    License: MIT
+
+  Weather data API (fetched directly by the device, not bundled):
+    Open-Meteo (https://open-meteo.com/)
+    Data license: CC BY 4.0 (attribution: "Weather data by Open-Meteo.com")
+
+  Default RSS news feed URLs (fetched directly by the device; no article
+  content is redistributed in this repository):
+    Public RSS feeds from Hong Kong, Taiwan, and US/NYC publishers listed
+    in src/news/NewsStore.cpp. Each publisher retains all rights to its
+    content and trademarks.
+
+  Local utilities added in this fork:
+    - src/util/BarcodeGen.{h,cpp} (Code 128, UPC-A, EAN-13, Code 39; QR via
+      existing MIT-licensed QRCode library)
+    - src/calendar/LunarCalendar.{h,cpp} (standard Chinese lunisolar table
+      and traditional 通勝 calculations)
+
