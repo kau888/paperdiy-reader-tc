@@ -94,11 +94,11 @@ void CalendarActivity::loop() {
     return;
   }
 
-  buttonNavigator_.onNextRelease([this] {
+  buttonNavigator_.onNext([this] {
     shiftDay(1);
     requestUpdate();
   });
-  buttonNavigator_.onPreviousRelease([this] {
+  buttonNavigator_.onPrevious([this] {
     shiftDay(-1);
     requestUpdate();
   });

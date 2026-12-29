@@ -52,11 +52,11 @@ void CardsActivity::loop() {
     return;
   }
 
-  buttonNavigator_.onNextRelease([this, count] {
+  buttonNavigator_.onNext([this, count] {
     selectorIndex_ = (selectorIndex_ + 1) % count;
     requestUpdate();
   });
-  buttonNavigator_.onPreviousRelease([this, count] {
+  buttonNavigator_.onPrevious([this, count] {
     selectorIndex_ = (selectorIndex_ - 1 + count) % count;
     requestUpdate();
   });

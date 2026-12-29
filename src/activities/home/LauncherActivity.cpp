@@ -98,12 +98,12 @@ void LauncherActivity::loop() {
     return;
   }
 
-  buttonNavigator_.onNextRelease([this] {
+  buttonNavigator_.onNext([this] {
     selectorIndex_ = (selectorIndex_ + 1) % kEntryCount;
     statusBanner_.clear();
     requestUpdate();
   });
-  buttonNavigator_.onPreviousRelease([this] {
+  buttonNavigator_.onPrevious([this] {
     selectorIndex_ = (selectorIndex_ - 1 + kEntryCount) % kEntryCount;
     statusBanner_.clear();
     requestUpdate();
