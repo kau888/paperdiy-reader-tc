@@ -27,6 +27,135 @@ std::string formatUpdated(int64_t epoch) {
                 tmLocal.tm_hour, tmLocal.tm_min);
   return std::string(buf);
 }
+
+void fillCircle(const GfxRenderer& renderer, int cx, int cy, int r, bool state = true) {
+  if (r <= 0) return;
+  for (int dy = -r; dy <= r; ++dy) {
+    int dx = 0;
+    while ((dx + 1) * (dx + 1) + dy * dy <= r * r) ++dx;
+    renderer.fillRect(cx - dx, cy + dy, dx * 2 + 1, 1, state);
+  }
+}
+
+void drawSun(const GfxRenderer& renderer, int cx, int cy, int r, bool rays) {
+  fillCircle(renderer, cx, cy, r, true);
+  if (!rays) return;
+  const int inner = r + 3;
+  const int outer = r + std::max(5, r / 2 + 3);
+  const int diagIn = (inner * 7) / 10;
+  const int diagOut = (outer * 7) / 10;
+  // N, S, E, W
+  renderer.drawLine(cx, cy - inner, cx, cy - outer, 2, true);
+  renderer.drawLine(cx, cy + inner, cx, cy + outer, 2, true);
+  renderer.drawLine(cx - inner, cy, cx - outer, cy, 2, true);
+  renderer.drawLine(cx + inner, cy, cx + outer, cy, 2, true);
+  // Diagonals
+  renderer.drawLine(cx - diagIn, cy - diagIn, cx - diagOut, cy - diagOut, 2, true);
+  renderer.drawLine(cx + diagIn, cy - diagIn, cx + diagOut, cy - diagOut, 2, true);
+  renderer.drawLine(cx - diagIn, cy + diagIn, cx - diagOut, cy + diagOut, 2, true);
+  renderer.drawLine(cx + diagIn, cy + diagIn, cx + diagOut, cy + diagOut, 2, true);
+}
+
+void drawCloud(const GfxRenderer& renderer, int x, int y, int w, int h) {
+  const int baseH = std::max(4, h / 2);
+  const int baseY = y + h - baseH;
+  const int rLeft = std::max(3, (h * 2) / 5);
+  const int rMid = std::max(4, (h * 11) / 20);
+  const int rRight = std::max(3, (h * 7) / 20);
+
+  // Outer silhouette in black
+  fillCircle(renderer, x + rLeft, baseY + 1, rLeft, true);
+  fillCircle(renderer, x + (w * 9) / 20, y + rMid, rMid, true);
+  fillCircle(renderer, x + w - rRight, baseY + 2, rRight, true);
+  renderer.fillRect(x + rLeft, baseY, w - rLeft - rRight, baseH, true);
+
+  // Hollow interior slightly for a lighter e-paper look
+  const int t = (w >= 32) ? 2 : 1;
+  if (rLeft > t + 1 && rMid > t + 1 && baseH > t * 2) {
+    fillCircle(renderer, x + rLeft, baseY + 1, rLeft - t, false);
+    fillCircle(renderer, x + (w * 9) / 20, y + rMid, rMid - t, false);
+    fillCircle(renderer, x + w - rRight, baseY + 2, rRight - t, false);
+    renderer.fillRect(x + rLeft, baseY + t, w - rLeft - rRight, baseH - t * 2, false);
+  }
+}
+
+void drawWeatherIcon(const GfxRenderer& renderer, int x, int y, int size, int code) {
+  const int cx = x + size / 2;
+  const int cy = y + size / 2;
+
+  if (code == 0 || code == 1) {
+    // Clear / Mainly Clear
+    drawSun(renderer, cx, cy, std::max(4, size / 5), true);
+    return;
+  }
+
+  if (code == 2) {
+    // Partly Cloudy: sun upper-right, cloud lower-left
+    drawSun(renderer, x + (size * 2) / 3, y + size / 3, std::max(3, size / 7), true);
+    drawCloud(renderer, x + 1, y + (size * 2) / 5, (size * 4) / 5, (size * 11) / 20);
+    return;
+  }
+
+  if (code == 3) {
+    // Overcast
+    drawCloud(renderer, x + 1, y + size / 4, size - 2, (size * 11) / 20);
+    return;
+  }
+
+  if (code == 45 || code == 48) {
+    // Fog: 3 horizontal bars
+    const int lineW = (size >= 36) ? 3 : 2;
+    const int y1 = y + (size * 3) / 10;
+    const int y2 = y + size / 2;
+    const int y3 = y + (size * 7) / 10;
+    renderer.fillRect(x + 2, y1, size - 8, lineW, true);
+    renderer.fillRect(x + 6, y2, size - 8, lineW, true);
+    renderer.fillRect(x + 2, y3, size - 10, lineW, true);
+    return;
+  }
+
+  // Precipitation / storm icons: cloud in upper portion
+  const int cloudH = (size * 11) / 24;
+  drawCloud(renderer, x + 2, y + 1, size - 4, cloudH);
+  const int dropTop = y + cloudH + 3;
+  const int dropBot = y + size - 2;
+
+  if (code >= 51 && code <= 57) {
+    // Drizzle: 2 short slanted drops
+    renderer.drawLine(cx - size / 6, dropTop, cx - size / 4, std::min(dropBot, dropTop + size / 5), 2, true);
+    renderer.drawLine(cx + size / 6, dropTop + 2, cx + size / 12, std::min(dropBot, dropTop + size / 5 + 2), 2, true);
+  } else if ((code >= 61 && code <= 65) || (code >= 80 && code <= 82)) {
+    // Rain / Showers: 3 diagonal drops
+    const int step = std::max(5, size / 4);
+    for (int i = -1; i <= 1; ++i) {
+      const int dx = cx + i * step;
+      renderer.drawLine(dx + 1, dropTop, dx - 2, dropBot, 2, true);
+    }
+  } else if (code == 66 || code == 67) {
+    // Freezing rain: drop + ice dot
+    renderer.drawLine(cx - size / 5, dropTop, cx - size / 4, dropBot, 2, true);
+    fillCircle(renderer, cx + size / 5, (dropTop + dropBot) / 2, std::max(2, size / 12), true);
+  } else if ((code >= 71 && code <= 77) || code == 85 || code == 86) {
+    // Snow: 3 small snowflakes/plus marks
+    const int step = std::max(6, size / 4);
+    const int sy = (dropTop + dropBot) / 2;
+    const int r = std::max(2, size / 12);
+    for (int i = -1; i <= 1; ++i) {
+      const int sx = cx + i * step;
+      const int oy = (i == 0) ? sy + 2 : sy - 1;
+      renderer.drawLine(sx - r, oy, sx + r, oy, 1, true);
+      renderer.drawLine(sx, oy - r, sx, oy + r, 1, true);
+    }
+  } else if (code >= 95) {
+    // Thunderstorm: zigzag lightning bolt
+    const int midY = (dropTop + dropBot) / 2;
+    renderer.drawLine(cx + 2, dropTop - 1, cx - 3, midY + 1, 2, true);
+    renderer.drawLine(cx - 3, midY + 1, cx + 2, midY + 1, 2, true);
+    renderer.drawLine(cx + 2, midY + 1, cx - 3, dropBot, 2, true);
+  } else {
+    renderer.drawLine(cx, dropTop, cx - 2, dropBot, 2, true);
+  }
+}
 }  // namespace
 
 void WeatherActivity::onEnter() {
@@ -121,6 +250,8 @@ void WeatherActivity::renderDaily() {
   renderer.drawRect(pad, y, pageW - pad * 2, boxH, true);
   renderer.drawRect(pad + 1, y + 1, pageW - pad * 2 - 2, boxH - 2, true);
 
+  drawWeatherIcon(renderer, pageW - pad - 18 - 54, y + (boxH - 54) / 2, 54, data.currentCode);
+
   char curBuf[64];
   std::snprintf(curBuf, sizeof(curBuf), "Now: %.0f°%s  %s", data.currentTemp, unit,
                 WeatherStore::weatherCodeText(data.currentCode));
@@ -141,14 +272,17 @@ void WeatherActivity::renderDaily() {
 
   const int maxY = pageH - metrics.buttonHintsHeight - 10;
   const int rowH = std::max(54, (maxY - y) / std::max(1, static_cast<int>(data.daily.size())));
+  const int dailyIconSize = 30;
   for (size_t i = 0; i < data.daily.size(); ++i) {
     const auto& d = data.daily[i];
     const int ry = y + static_cast<int>(i) * rowH;
     const std::string shortDate = (d.date.size() >= 10) ? d.date.substr(5) : d.date;
 
+    drawWeatherIcon(renderer, pad + 2, ry + (rowH - 6 - dailyIconSize) / 2, dailyIconSize, d.weatherCode);
+
     char rowLeft[64];
     std::snprintf(rowLeft, sizeof(rowLeft), "%s  %s", shortDate.c_str(), WeatherStore::weatherCodeText(d.weatherCode));
-    renderer.drawText(UI_10_FONT_ID, pad + 4, ry + 8, rowLeft, true, EpdFontFamily::BOLD);
+    renderer.drawText(UI_10_FONT_ID, pad + 2 + dailyIconSize + 10, ry + 8, rowLeft, true, EpdFontFamily::BOLD);
 
     char rowRight[64];
     std::snprintf(rowRight, sizeof(rowRight), "%.0f / %.0f°%s  %d%%", d.tempMax, d.tempMin, unit, d.precipProb);
@@ -179,6 +313,7 @@ void WeatherActivity::renderHourly() {
   int y = metrics.topPadding + metrics.headerHeight + 14;
   const int maxY = pageH - metrics.buttonHintsHeight - 10;
   const int rowH = std::max(44, (maxY - y) / kHoursPerPage);
+  const int hourlyIconSize = 24;
 
   for (int i = 0; i < kHoursPerPage && (hourOffset_ + i) < static_cast<int>(data.hourly.size()); ++i) {
     const auto& h = data.hourly[hourOffset_ + i];
@@ -190,9 +325,12 @@ void WeatherActivity::renderHourly() {
       label = h.time.substr(5, 5) + " " + h.time.substr(11, 5);
     }
 
+    drawWeatherIcon(renderer, pad, ry + (rowH - 4 - hourlyIconSize) / 2, hourlyIconSize, h.weatherCode);
+
     char left[64];
-    std::snprintf(left, sizeof(left), "%s   %s", label.c_str(), WeatherStore::weatherCodeText(h.weatherCode));
-    renderer.drawText(UI_10_FONT_ID, pad, ry + 8, left, true, (i == 0) ? EpdFontFamily::BOLD : EpdFontFamily::REGULAR);
+    std::snprintf(left, sizeof(left), "%s  %s", label.c_str(), WeatherStore::weatherCodeText(h.weatherCode));
+    renderer.drawText(UI_10_FONT_ID, pad + hourlyIconSize + 10, ry + 8, left, true,
+                      (i == 0) ? EpdFontFamily::BOLD : EpdFontFamily::REGULAR);
 
     char right[40];
     std::snprintf(right, sizeof(right), "%.0f°%s  %d%%", h.temp, unit, h.precipProb);
