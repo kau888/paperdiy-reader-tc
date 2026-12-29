@@ -21,14 +21,15 @@ struct LauncherEntry {
   HomeMenuItem item;
 };
 
+// Slot 0 (Sync Now) spans the full top row; slots 1..6 form a 2-column x 3-row tile grid.
 constexpr LauncherEntry kEntries[] = {
-    {"Books", "電子書  ·  eReader", HomeMenuItem::BOOKS},
-    {"News", "新聞  ·  Phase 2", HomeMenuItem::NEWS},
-    {"Cards", "條碼 / QR  ·  Membership", HomeMenuItem::CARDS},
-    {"Calendar", "日曆 / 農曆  ·  Events", HomeMenuItem::CALENDAR},
-    {"Weather", "天氣  ·  Phase 2", HomeMenuItem::WEATHER},
-    {"Sync Now", "立即同步  ·  Phase 2", HomeMenuItem::SYNC_NOW},
-    {"Settings", "設定  ·  Device & Timezone", HomeMenuItem::SETTINGS_MENU},
+    {"Sync Now", "立即同步  ·  News & Weather (Phase 2)", HomeMenuItem::SYNC_NOW},
+    {"Books", "電子書", HomeMenuItem::BOOKS},
+    {"News", "新聞 (Phase 2)", HomeMenuItem::NEWS},
+    {"Cards", "條碼 / QR", HomeMenuItem::CARDS},
+    {"Calendar", "日曆 / 通勝", HomeMenuItem::CALENDAR},
+    {"Weather", "天氣 (Phase 2)", HomeMenuItem::WEATHER},
+    {"Settings", "設定", HomeMenuItem::SETTINGS_MENU},
 };
 
 constexpr int kEntryCount = sizeof(kEntries) / sizeof(kEntries[0]);
@@ -77,7 +78,7 @@ void LauncherActivity::activateSelected() {
       requestUpdate();
       return;
     case HomeMenuItem::SYNC_NOW:
-      statusBanner_ = "Wi-Fi Sync arrives in Phase 2";
+      statusBanner_ = "Wi-Fi Sync & boot date sync arrive in Phase 2";
       requestUpdate();
       return;
     default:
@@ -130,38 +131,68 @@ void LauncherActivity::render(RenderLock&&) {
 
   GUI.drawHeader(renderer, Rect{0, metrics.topPadding, pageW, metrics.headerHeight}, header.c_str(), nullptr, false);
 
-  const int pad = metrics.contentSidePadding + 6;
-  const int contentTop = metrics.topPadding + metrics.headerHeight + 24;
-  const int bottomReserve = metrics.buttonHintsHeight + 52;
+  const int pad = 18;
+  const int gap = 14;
+  const int contentTop = metrics.topPadding + metrics.headerHeight + 20;
+  const int bottomReserve = metrics.buttonHintsHeight + 48;
   const int availH = pageH - contentTop - bottomReserve;
-  const int rowH = std::min(92, availH / kEntryCount);
 
-  for (int i = 0; i < kEntryCount; ++i) {
-    const int y = contentTop + i * rowH;
+  const int titleH = renderer.getLineHeight(UI_12_FONT_ID);
+  const int subH = renderer.getLineHeight(UI_10_FONT_ID);
+
+  // Full-width top banner tile: Sync Now (slot 0)
+  const int syncH = std::min(110, availH / 4);
+  const int fullW = pageW - pad * 2;
+  {
+    const bool selected = (selectorIndex_ == 0);
+    if (selected) {
+      renderer.fillRect(pad, contentTop, fullW, syncH, true);
+    } else {
+      renderer.drawRect(pad, contentTop, fullW, syncH, true);
+      renderer.drawRect(pad + 1, contentTop + 1, fullW - 2, syncH - 2, true);
+    }
+    const bool ink = !selected;
+    const int blockTop = contentTop + (syncH - titleH - subH - 6) / 2;
+    const int tw = renderer.getTextWidth(UI_12_FONT_ID, kEntries[0].title, EpdFontFamily::BOLD);
+    const int sw = renderer.getTextWidth(UI_10_FONT_ID, kEntries[0].subtitle);
+    renderer.drawText(UI_12_FONT_ID, pad + (fullW - tw) / 2, blockTop, kEntries[0].title, ink, EpdFontFamily::BOLD);
+    renderer.drawText(UI_10_FONT_ID, pad + (fullW - sw) / 2, blockTop + titleH + 6, kEntries[0].subtitle, ink);
+  }
+
+  // 2-column x 3-row tile grid for the remaining 6 items
+  const int gridTop = contentTop + syncH + gap + 4;
+  const int gridAvailH = pageH - gridTop - bottomReserve;
+  const int tileW = (fullW - gap) / 2;
+  const int tileH = (gridAvailH - gap * 2) / 3;
+
+  for (int i = 1; i < kEntryCount; ++i) {
+    const int gridIdx = i - 1;
+    const int row = gridIdx / 2;
+    const int col = gridIdx % 2;
+    const int x = pad + col * (tileW + gap);
+    const int y = gridTop + row * (tileH + gap);
     const bool selected = (i == selectorIndex_);
-    const int boxH = rowH - 10;
 
     if (selected) {
-      renderer.fillRect(pad, y, pageW - pad * 2, boxH, true);
+      renderer.fillRect(x, y, tileW, tileH, true);
     } else {
-      renderer.drawRect(pad, y, pageW - pad * 2, boxH, true);
+      renderer.drawRect(x, y, tileW, tileH, true);
     }
 
     const bool ink = !selected;
-    const int titleH = renderer.getLineHeight(UI_12_FONT_ID);
-    const int subH = renderer.getLineHeight(UI_10_FONT_ID);
-    const int blockTop = y + (boxH - titleH - subH - 4) / 2;
-
-    renderer.drawText(UI_12_FONT_ID, pad + 18, blockTop, kEntries[i].title, ink, EpdFontFamily::BOLD);
-    renderer.drawText(UI_10_FONT_ID, pad + 18, blockTop + titleH + 4, kEntries[i].subtitle, ink);
+    const int blockTop = y + (tileH - titleH - subH - 8) / 2;
+    const int tw = renderer.getTextWidth(UI_12_FONT_ID, kEntries[i].title, EpdFontFamily::BOLD);
+    const int sw = renderer.getTextWidth(UI_10_FONT_ID, kEntries[i].subtitle);
+    renderer.drawText(UI_12_FONT_ID, x + (tileW - tw) / 2, blockTop, kEntries[i].title, ink, EpdFontFamily::BOLD);
+    renderer.drawText(UI_10_FONT_ID, x + (tileW - sw) / 2, blockTop + titleH + 8, kEntries[i].subtitle, ink);
   }
 
   if (!statusBanner_.empty()) {
-    renderer.drawCenteredText(UI_10_FONT_ID, pageH - metrics.buttonHintsHeight - 34, statusBanner_.c_str(), true,
+    renderer.drawCenteredText(UI_10_FONT_ID, pageH - metrics.buttonHintsHeight - 32, statusBanner_.c_str(), true,
                               EpdFontFamily::BOLD);
   }
 
-  const auto labels = mappedInput.mapLabels("", "Open", "Up", "Down");
+  const auto labels = mappedInput.mapLabels("", "Open", "Prev", "Next");
   GUI.drawButtonHints(renderer, labels.btn1, labels.btn2, labels.btn3, labels.btn4);
 
   renderer.displayBuffer(HalDisplay::FAST_REFRESH);
