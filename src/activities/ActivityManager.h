@@ -115,6 +115,9 @@ class ActivityManager {
   void goToBooks(HomeMenuItem initialMenuItem = HomeMenuItem::NONE, bool cleanInitialRefresh = false);
   void goToCards();
   void goToCalendar();
+  void goToNews();
+  void goToWeather();
+  void goToSync();
   void goHome(HomeMenuItem initialMenuItem = HomeMenuItem::NONE, bool cleanInitialRefresh = false);
 
   // This will move current activity to stack instead of deleting it

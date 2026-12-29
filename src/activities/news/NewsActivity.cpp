@@ -1,0 +1,377 @@
+#include "NewsActivity.h"
+
+#include <GfxRenderer.h>
+#include <HalDisplay.h>
+
+#include <algorithm>
+#include <cstdio>
+#include <string>
+
+#include "MappedInputManager.h"
+#include "components/UITheme.h"
+#include "fontIds.h"
+
+namespace {
+constexpr const char* kMenuItems[4] = {
+    "Today's News",
+    "Saved Articles",
+    "Archive (2 days)",
+    "Sources (Check / Uncheck)",
+};
+}  // namespace
+
+void NewsActivity::onEnter() {
+  Activity::onEnter();
+  NEWS_STORE.loadConfig();
+  mode_ = ViewMode::MENU;
+  menuIndex_ = 0;
+  listIndex_ = 0;
+  sourceIndex_ = 0;
+  statusNote_.clear();
+  requestUpdate();
+}
+
+void NewsActivity::openFolder(NewsStore::Folder folder) {
+  activeFolder_ = folder;
+  articles_ = NEWS_STORE.listArticles(folder);
+  listIndex_ = 0;
+  statusNote_.clear();
+  mode_ = ViewMode::LIST;
+  requestUpdate();
+}
+
+void NewsActivity::loop() {
+  if (mode_ == ViewMode::MENU) {
+    if (mappedInput.wasReleased(MappedInputManager::Button::Back)) {
+      onGoHome();
+      return;
+    }
+    if (mappedInput.wasReleased(MappedInputManager::Button::Confirm)) {
+      if (menuIndex_ == 0) {
+        openFolder(NewsStore::Folder::TODAY);
+      } else if (menuIndex_ == 1) {
+        openFolder(NewsStore::Folder::SAVED);
+      } else if (menuIndex_ == 2) {
+        openFolder(NewsStore::Folder::ARCHIVE);
+      } else {
+        mode_ = ViewMode::SOURCES;
+        sourceIndex_ = 0;
+        statusNote_.clear();
+        requestUpdate();
+      }
+      return;
+    }
+    buttonNavigator_.onNext([this] {
+      menuIndex_ = (menuIndex_ + 1) % 4;
+      requestUpdate();
+    });
+    buttonNavigator_.onPrevious([this] {
+      menuIndex_ = (menuIndex_ + 3) % 4;
+      requestUpdate();
+    });
+    return;
+  }
+
+  if (mode_ == ViewMode::SOURCES) {
+    auto& srcs = NEWS_STORE.sources();
+    const int count = static_cast<int>(srcs.size());
+    if (mappedInput.wasReleased(MappedInputManager::Button::Back)) {
+      NEWS_STORE.saveConfig();
+      mode_ = ViewMode::MENU;
+      requestUpdate();
+      return;
+    }
+    if (count > 0 && mappedInput.wasReleased(MappedInputManager::Button::Confirm)) {
+      srcs[sourceIndex_].enabled = !srcs[sourceIndex_].enabled;
+      NEWS_STORE.saveConfig();
+      requestUpdate();
+      return;
+    }
+    if (count > 0) {
+      buttonNavigator_.onNext([this, count] {
+        sourceIndex_ = (sourceIndex_ + 1) % count;
+        requestUpdate();
+      });
+      buttonNavigator_.onPrevious([this, count] {
+        sourceIndex_ = (sourceIndex_ - 1 + count) % count;
+        requestUpdate();
+      });
+    }
+    return;
+  }
+
+  if (mode_ == ViewMode::LIST) {
+    const int count = static_cast<int>(articles_.size());
+    if (mappedInput.wasReleased(MappedInputManager::Button::Back)) {
+      mode_ = ViewMode::MENU;
+      requestUpdate();
+      return;
+    }
+    if (count > 0 && mappedInput.wasReleased(MappedInputManager::Button::Confirm)) {
+      statusNote_.clear();
+      mode_ = ViewMode::READ;
+      requestUpdate();
+      return;
+    }
+    if (count > 0) {
+      buttonNavigator_.onNext([this, count] {
+        listIndex_ = (listIndex_ + 1) % count;
+        requestUpdate();
+      });
+      buttonNavigator_.onPrevious([this, count] {
+        listIndex_ = (listIndex_ - 1 + count) % count;
+        requestUpdate();
+      });
+    }
+    return;
+  }
+
+  // ViewMode::READ
+  if (mappedInput.wasReleased(MappedInputManager::Button::Back)) {
+    if (activeFolder_ == NewsStore::Folder::SAVED) {
+      articles_ = NEWS_STORE.listArticles(NewsStore::Folder::SAVED);
+      if (listIndex_ >= static_cast<int>(articles_.size())) {
+        listIndex_ = std::max(0, static_cast<int>(articles_.size()) - 1);
+      }
+    }
+    mode_ = ViewMode::LIST;
+    statusNote_.clear();
+    requestUpdate();
+    return;
+  }
+  if (listIndex_ >= 0 && listIndex_ < static_cast<int>(articles_.size())) {
+    if (mappedInput.wasReleased(MappedInputManager::Button::Confirm)) {
+      const auto& art = articles_[listIndex_];
+      if (NEWS_STORE.isArticleSaved(art.filename)) {
+        NEWS_STORE.removeSavedArticle(art.filename);
+        statusNote_ = "Removed from Saved";
+      } else {
+        NEWS_STORE.saveArticle(art);
+        statusNote_ = "Saved permanently";
+      }
+      requestUpdate();
+      return;
+    }
+    const int count = static_cast<int>(articles_.size());
+    buttonNavigator_.onNext([this, count] {
+      listIndex_ = (listIndex_ + 1) % count;
+      statusNote_.clear();
+      requestUpdate();
+    });
+    buttonNavigator_.onPrevious([this, count] {
+      listIndex_ = (listIndex_ - 1 + count) % count;
+      statusNote_.clear();
+      requestUpdate();
+    });
+  }
+}
+
+void NewsActivity::render(RenderLock&&) {
+  renderer.clearScreen();
+  switch (mode_) {
+    case ViewMode::MENU:
+      renderMenu();
+      break;
+    case ViewMode::LIST:
+      renderList();
+      break;
+    case ViewMode::READ:
+      renderArticle();
+      break;
+    case ViewMode::SOURCES:
+      renderSources();
+      break;
+  }
+  renderer.displayBuffer(HalDisplay::FAST_REFRESH);
+}
+
+void NewsActivity::renderMenu() {
+  const auto& metrics = UITheme::getInstance().getMetrics();
+  const int pageW = renderer.getScreenWidth();
+  const int pageH = renderer.getScreenHeight();
+
+  GUI.drawHeader(renderer, Rect{0, metrics.topPadding, pageW, metrics.headerHeight}, "News (Offline)");
+
+  int enabledCount = 0;
+  for (const auto& s : NEWS_STORE.sources()) {
+    if (s.enabled) ++enabledCount;
+  }
+
+  const int pad = 18;
+  const int rowH = 82;
+  int y = metrics.topPadding + metrics.headerHeight + 28;
+  for (int i = 0; i < 4; ++i) {
+    const bool selected = (i == menuIndex_);
+    if (selected) {
+      renderer.fillRect(pad, y, pageW - pad * 2, rowH - 10, true);
+    } else {
+      renderer.drawRect(pad, y, pageW - pad * 2, rowH - 10, true);
+    }
+    const bool ink = !selected;
+    std::string label = kMenuItems[i];
+    if (i == 3) {
+      char buf[32];
+      std::snprintf(buf, sizeof(buf), " (%d/%zu on)", enabledCount, NEWS_STORE.sources().size());
+      label += buf;
+    }
+    const int textY = y + (rowH - 10 - renderer.getLineHeight(UI_12_FONT_ID)) / 2;
+    renderer.drawText(UI_12_FONT_ID, pad + 16, textY, label.c_str(), ink, EpdFontFamily::BOLD);
+    y += rowH;
+  }
+
+  char noteBuf[96];
+  std::snprintf(noteBuf, sizeof(noteBuf), "Auto-sync on USB: %s (%02d:%02d)  ·  Archive: %d days",
+                NEWS_STORE.autoSyncOnUsb() ? "ON" : "OFF", NEWS_STORE.autoSyncHour(), NEWS_STORE.autoSyncMinute(),
+                NEWS_STORE.archiveDays());
+  renderer.drawCenteredText(SMALL_FONT_ID, pageH - metrics.buttonHintsHeight - 36, noteBuf, true);
+
+  const auto labels = mappedInput.mapLabels("Home", "Open", "Up", "Down");
+  GUI.drawButtonHints(renderer, labels.btn1, labels.btn2, labels.btn3, labels.btn4);
+}
+
+void NewsActivity::renderList() {
+  const auto& metrics = UITheme::getInstance().getMetrics();
+  const int pageW = renderer.getScreenWidth();
+  const int pageH = renderer.getScreenHeight();
+
+  const char* title = (activeFolder_ == NewsStore::Folder::TODAY)
+                          ? "Today's News"
+                          : (activeFolder_ == NewsStore::Folder::SAVED ? "Saved Articles" : "Archive (2 days)");
+  GUI.drawHeader(renderer, Rect{0, metrics.topPadding, pageW, metrics.headerHeight}, title);
+
+  if (articles_.empty()) {
+    renderer.drawCenteredText(UI_12_FONT_ID, pageH / 2 - 20, "No articles yet", true, EpdFontFamily::BOLD);
+    const char* hint = (activeFolder_ == NewsStore::Folder::TODAY)
+                           ? "Run Sync Now from the Launcher"
+                           : "Empty folder";
+    renderer.drawCenteredText(UI_10_FONT_ID, pageH / 2 + 16, hint, true);
+    const auto labels = mappedInput.mapLabels("Back", "", "", "");
+    GUI.drawButtonHints(renderer, labels.btn1, labels.btn2, labels.btn3, labels.btn4);
+    return;
+  }
+
+  const int pad = 12;
+  const int contentTop = metrics.topPadding + metrics.headerHeight + 12;
+  const int contentH = pageH - contentTop - metrics.buttonHintsHeight - 8;
+  const int rowH = 74;
+  const int maxVis = std::max(1, contentH / rowH);
+  int startIdx = (listIndex_ >= maxVis) ? (listIndex_ - maxVis + 1) : 0;
+
+  for (int row = 0; row < maxVis && (startIdx + row) < static_cast<int>(articles_.size()); ++row) {
+    const int idx = startIdx + row;
+    const auto& art = articles_[idx];
+    const int y = contentTop + row * rowH;
+    const bool selected = (idx == listIndex_);
+    const bool saved = NEWS_STORE.isArticleSaved(art.filename);
+
+    if (selected) {
+      renderer.fillRect(pad, y, pageW - pad * 2, rowH - 6, true);
+    } else {
+      renderer.drawRect(pad, y, pageW - pad * 2, rowH - 6, true);
+    }
+    const bool ink = !selected;
+    const std::string heading = (saved ? "★ " : "") + art.title;
+    const Rect titleBounds{pad + 10, y + 6, pageW - pad * 2 - 20, renderer.getLineHeight(UI_10_FONT_ID) + 4};
+    UITheme::drawCenteredWrappedText(renderer, titleBounds, UI_10_FONT_ID, heading.c_str(), 1, ink,
+                                     EpdFontFamily::BOLD, UITheme::TextVerticalAlignment::TOP);
+
+    const std::string meta = art.source + " · " + art.category;
+    renderer.drawText(SMALL_FONT_ID, pad + 10, y + rowH - 30, meta.c_str(), ink);
+  }
+
+  const auto labels = mappedInput.mapLabels("Back", "Read", "Up", "Down");
+  GUI.drawButtonHints(renderer, labels.btn1, labels.btn2, labels.btn3, labels.btn4);
+}
+
+void NewsActivity::renderArticle() {
+  const auto& metrics = UITheme::getInstance().getMetrics();
+  const int pageW = renderer.getScreenWidth();
+  const int pageH = renderer.getScreenHeight();
+
+  if (listIndex_ < 0 || listIndex_ >= static_cast<int>(articles_.size())) {
+    mode_ = ViewMode::LIST;
+    renderList();
+    return;
+  }
+
+  const auto& art = articles_[listIndex_];
+  const bool saved = NEWS_STORE.isArticleSaved(art.filename);
+
+  char headerBuf[64];
+  std::snprintf(headerBuf, sizeof(headerBuf), "%s  (%d/%zu)", art.source.c_str(), listIndex_ + 1, articles_.size());
+  GUI.drawHeader(renderer, Rect{0, metrics.topPadding, pageW, metrics.headerHeight}, headerBuf);
+
+  const int pad = 18;
+  const int contentW = pageW - pad * 2;
+  const int line10 = renderer.getLineHeight(UI_10_FONT_ID);
+  const int line12 = renderer.getLineHeight(UI_12_FONT_ID);
+  int y = metrics.topPadding + metrics.headerHeight + 18;
+
+  const Rect titleBounds{pad, y, contentW, line12 * 3 + 6};
+  UITheme::drawCenteredWrappedText(renderer, titleBounds, UI_12_FONT_ID, art.title.c_str(), 3, true,
+                                   EpdFontFamily::BOLD, UITheme::TextVerticalAlignment::TOP);
+  y += line12 * 3 + 10;
+
+  std::string meta = art.category;
+  if (!art.pubDate.empty()) meta += " · " + art.pubDate;
+  if (saved) meta += "  [SAVED]";
+  renderer.drawText(SMALL_FONT_ID, pad, y, meta.c_str(), true);
+  y += renderer.getLineHeight(SMALL_FONT_ID) + 12;
+
+  renderer.drawLine(pad, y, pageW - pad, y, true);
+  y += 14;
+
+  const int bodyMaxY = pageH - metrics.buttonHintsHeight - 40;
+  const int maxLines = std::max(4, (bodyMaxY - y) / line10);
+  const Rect bodyBounds{pad, y, contentW, bodyMaxY - y};
+  UITheme::drawCenteredWrappedText(renderer, bodyBounds, UI_10_FONT_ID, art.summary.c_str(), maxLines, true,
+                                   EpdFontFamily::REGULAR, UITheme::TextVerticalAlignment::TOP);
+
+  if (!statusNote_.empty()) {
+    renderer.drawCenteredText(UI_10_FONT_ID, pageH - metrics.buttonHintsHeight - 30, statusNote_.c_str(), true,
+                              EpdFontFamily::BOLD);
+  }
+
+  const auto labels = mappedInput.mapLabels("List", saved ? "Unsave" : "Save", "Prev", "Next");
+  GUI.drawButtonHints(renderer, labels.btn1, labels.btn2, labels.btn3, labels.btn4);
+}
+
+void NewsActivity::renderSources() {
+  const auto& metrics = UITheme::getInstance().getMetrics();
+  const int pageW = renderer.getScreenWidth();
+  const int pageH = renderer.getScreenHeight();
+
+  GUI.drawHeader(renderer, Rect{0, metrics.topPadding, pageW, metrics.headerHeight}, "News Sources (20)");
+
+  const auto& srcs = NEWS_STORE.sources();
+  const int pad = 12;
+  const int contentTop = metrics.topPadding + metrics.headerHeight + 10;
+  const int contentH = pageH - contentTop - metrics.buttonHintsHeight - 8;
+  const int rowH = 54;
+  const int maxVis = std::max(1, contentH / rowH);
+  int startIdx = (sourceIndex_ >= maxVis) ? (sourceIndex_ - maxVis + 1) : 0;
+
+  for (int row = 0; row < maxVis && (startIdx + row) < static_cast<int>(srcs.size()); ++row) {
+    const int idx = startIdx + row;
+    const auto& s = srcs[idx];
+    const int y = contentTop + row * rowH;
+    const bool selected = (idx == sourceIndex_);
+
+    if (selected) {
+      renderer.fillRect(pad, y, pageW - pad * 2, rowH - 5, true);
+    } else {
+      renderer.drawRect(pad, y, pageW - pad * 2, rowH - 5, true);
+    }
+    const bool ink = !selected;
+    const std::string line = std::string(s.enabled ? "[x] " : "[ ] ") + s.name;
+    const int textY = y + (rowH - 5 - renderer.getLineHeight(UI_10_FONT_ID)) / 2;
+    renderer.drawText(UI_10_FONT_ID, pad + 10, textY, line.c_str(), ink,
+                      s.enabled ? EpdFontFamily::BOLD : EpdFontFamily::REGULAR);
+
+    const int cw = renderer.getTextWidth(SMALL_FONT_ID, s.category.c_str());
+    renderer.drawText(SMALL_FONT_ID, pageW - pad - 10 - cw, textY + 2, s.category.c_str(), ink);
+  }
+
+  const auto labels = mappedInput.mapLabels("Done", "Toggle", "Up", "Down");
+  GUI.drawButtonHints(renderer, labels.btn1, labels.btn2, labels.btn3, labels.btn4);
+}

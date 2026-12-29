@@ -11,6 +11,7 @@
 #include "MappedInputManager.h"
 #include "components/UITheme.h"
 #include "fontIds.h"
+#include "sync/PaperDiySync.h"
 #include "util/Timezones.h"
 
 namespace {
@@ -23,12 +24,12 @@ struct LauncherEntry {
 
 // Slot 0 (Sync Now) spans the full top row; slots 1..6 form a 2-column x 3-row tile grid.
 constexpr LauncherEntry kEntries[] = {
-    {"Sync Now", "立即同步  ·  News & Weather (Phase 2)", HomeMenuItem::SYNC_NOW},
+    {"Sync Now", "立即同步  ·  Time, Weather & News", HomeMenuItem::SYNC_NOW},
     {"Books", "電子書", HomeMenuItem::BOOKS},
-    {"News", "新聞 (Phase 2)", HomeMenuItem::NEWS},
+    {"News", "新聞", HomeMenuItem::NEWS},
     {"Cards", "條碼 / QR", HomeMenuItem::CARDS},
     {"Calendar", "日曆 / 通勝", HomeMenuItem::CALENDAR},
-    {"Weather", "天氣 (Phase 2)", HomeMenuItem::WEATHER},
+    {"Weather", "天氣", HomeMenuItem::WEATHER},
     {"Settings", "設定", HomeMenuItem::SETTINGS_MENU},
 };
 
@@ -60,26 +61,23 @@ void LauncherActivity::activateSelected() {
     case HomeMenuItem::BOOKS:
       activityManager.goToBooks();
       return;
+    case HomeMenuItem::NEWS:
+      activityManager.goToNews();
+      return;
     case HomeMenuItem::CARDS:
       activityManager.goToCards();
       return;
     case HomeMenuItem::CALENDAR:
       activityManager.goToCalendar();
       return;
-    case HomeMenuItem::SETTINGS_MENU:
-      activityManager.goToSettings();
-      return;
-    case HomeMenuItem::NEWS:
-      statusBanner_ = "News reader arrives in Phase 2";
-      requestUpdate();
-      return;
     case HomeMenuItem::WEATHER:
-      statusBanner_ = "Weather forecast arrives in Phase 2";
-      requestUpdate();
+      activityManager.goToWeather();
       return;
     case HomeMenuItem::SYNC_NOW:
-      statusBanner_ = "Wi-Fi Sync & boot date sync arrive in Phase 2";
-      requestUpdate();
+      activityManager.goToSync();
+      return;
+    case HomeMenuItem::SETTINGS_MENU:
+      activityManager.goToSettings();
       return;
     default:
       return;
@@ -87,6 +85,17 @@ void LauncherActivity::activateSelected() {
 }
 
 void LauncherActivity::loop() {
+  // Check optional USB-powered daily auto-sync once per minute.
+  static unsigned long lastAutoCheckMs = 0;
+  const unsigned long nowMs = millis();
+  if (lastAutoCheckMs == 0 || (nowMs - lastAutoCheckMs) >= 60000) {
+    lastAutoCheckMs = nowMs;
+    if (paperdiy_sync::shouldAutoSyncNow()) {
+      activityManager.goToSync();
+      return;
+    }
+  }
+
   if (mappedInput.wasReleased(MappedInputManager::Button::Confirm)) {
     activateSelected();
     return;

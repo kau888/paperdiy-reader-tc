@@ -26,6 +26,9 @@
 #include "components/UiAppHelpers.h"
 #include "calendar/CalendarActivity.h"
 #include "cards/CardsActivity.h"
+#include "news/NewsActivity.h"
+#include "sync/SyncActivity.h"
+#include "weather/WeatherActivity.h"
 #include "home/CrashActivity.h"
 #include "home/FileBrowserActivity.h"
 #include "home/HomeActivity.h"
@@ -387,6 +390,12 @@ void ActivityManager::goToCards() { replaceActivity(std::make_unique<CardsActivi
 
 void ActivityManager::goToCalendar() { replaceActivity(std::make_unique<CalendarActivity>(renderer, mappedInput)); }
 
+void ActivityManager::goToNews() { replaceActivity(std::make_unique<NewsActivity>(renderer, mappedInput)); }
+
+void ActivityManager::goToWeather() { replaceActivity(std::make_unique<WeatherActivity>(renderer, mappedInput)); }
+
+void ActivityManager::goToSync() { replaceActivity(std::make_unique<SyncActivity>(renderer, mappedInput)); }
+
 void ActivityManager::goHome(HomeMenuItem initialMenuItem, bool cleanInitialRefresh) {
   if (initialMenuItem == HomeMenuItem::NONE && currentActivity) {
     const auto& activityName = currentActivity->name;
@@ -406,6 +415,12 @@ void ActivityManager::goHome(HomeMenuItem initialMenuItem, bool cleanInitialRefr
       initialMenuItem = HomeMenuItem::CARDS;
     } else if (activityName == "Calendar") {
       initialMenuItem = HomeMenuItem::CALENDAR;
+    } else if (activityName == "News") {
+      initialMenuItem = HomeMenuItem::NEWS;
+    } else if (activityName == "Weather") {
+      initialMenuItem = HomeMenuItem::WEATHER;
+    } else if (activityName == "Sync") {
+      initialMenuItem = HomeMenuItem::SYNC_NOW;
     }
   }
 #if FREEINK_DEVICE_PAPERDIY

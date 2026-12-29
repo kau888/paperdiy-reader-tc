@@ -43,6 +43,7 @@
 #include <vector>
 
 #include "CrossPointSettings.h"
+#include "sync/PaperDiySync.h"
 #include "CrossPointState.h"
 #include "KOReaderCredentialStore.h"
 #include "LcpPassphraseStore.h"
@@ -1021,6 +1022,9 @@ void setup() {
              APP_STATE.readerActivityLoadCount > 0) {
     // Boot to home screen if no book is open, last sleep was not from reader, back button is held, or reader activity
     // crashed (indicated by readerActivityLoadCount > 0)
+#if FREEINK_DEVICE_PAPERDIY
+    paperdiy_sync::syncDateOnBootIfNeeded();
+#endif
     activityManager.goHome(HomeMenuItem::NONE, cleanInitialHome);
   } else {
     // Clear app state to avoid getting into a boot loop if the epub doesn't load
