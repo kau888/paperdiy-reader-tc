@@ -55,16 +55,19 @@ bool CardStore::writeSampleFile() {
   return ok;
 }
 
+bool CardStore::ensureConfigFile() {
+  Storage.mkdir("/config");
+  if (Storage.exists(CARDS_PATH)) return true;
+  if (migrateLegacyFile(LEGACY_CARDS_PATH, CARDS_PATH)) return true;
+  return writeSampleFile();
+}
+
 bool CardStore::load() {
   cards_.clear();
   lastError_.clear();
   loaded_ = false;
 
-  if (!Storage.exists(CARDS_PATH)) {
-    if (!migrateLegacyFile(LEGACY_CARDS_PATH, CARDS_PATH)) {
-      writeSampleFile();
-    }
-  }
+  ensureConfigFile();
 
   HalFile file = Storage.open(CARDS_PATH, O_RDONLY);
   if (!file) {

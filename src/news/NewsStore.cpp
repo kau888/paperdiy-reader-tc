@@ -170,13 +170,18 @@ static bool migrateLegacyNewsConfig(const char* srcPath, const char* dstPath) {
   return ok;
 }
 
+bool NewsStore::ensureConfigFile() {
+  Storage.mkdir("/config");
+  if (Storage.exists(CONFIG_PATH)) return true;
+  if (migrateLegacyNewsConfig(LEGACY_CONFIG_PATH, CONFIG_PATH)) return true;
+  populateDefaultSources();
+  return saveConfig();
+}
+
 bool NewsStore::loadConfig() {
   ensureDirs();
-  Storage.mkdir("/config");
   if (!Storage.exists(CONFIG_PATH)) {
-    if (!migrateLegacyNewsConfig(LEGACY_CONFIG_PATH, CONFIG_PATH)) {
-      populateDefaultSources();
-      saveConfig();
+    if (ensureConfigFile() && !sources_.empty()) {
       return true;
     }
   }

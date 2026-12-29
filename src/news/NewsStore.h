@@ -39,6 +39,8 @@ class NewsStore {
 
   enum class Folder { TODAY, SAVED, ARCHIVE };
 
+  // Ensure /config/news.json exists (migrating from /.crosspoint/ or writing default sources).
+  bool ensureConfigFile();
   bool loadConfig();
   bool saveConfig() const;
 

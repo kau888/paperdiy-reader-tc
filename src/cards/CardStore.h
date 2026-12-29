@@ -18,6 +18,8 @@ class CardStore {
 
   // Load cards from /config/cards.json on the SD card (auto-migrating from /.crosspoint/cards.json if present).
   // If neither file exists, creates a sample template file so the user can edit it.
+  // Ensure /config/cards.json exists (migrating from /.crosspoint/ or writing sample template).
+  bool ensureConfigFile();
   bool load();
 
   const std::vector<LoyaltyCard>& getCards() const { return cards_; }

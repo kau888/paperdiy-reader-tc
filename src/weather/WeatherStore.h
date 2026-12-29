@@ -43,6 +43,8 @@ class WeatherStore {
   static constexpr const char* LEGACY_CONFIG_PATH = "/.crosspoint/weather.json";
   static constexpr const char* CACHE_PATH = "/.crosspoint/weather_cache.json";
 
+  // Ensure /config/weather.json exists (migrating from /.crosspoint/ or writing sample template).
+  bool ensureConfigFile();
   bool loadConfig();
   bool loadCache();
   bool parseOpenMeteoJson(const std::string& json, int64_t fetchedAt);

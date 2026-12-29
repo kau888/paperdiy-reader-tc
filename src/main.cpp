@@ -56,9 +56,12 @@
 #include "activities/Activity.h"
 #include "activities/ActivityManager.h"
 #include "activities/settings/SdFirmwareUpdateActivity.h"
+#include "calendar/CalendarStore.h"
+#include "cards/CardStore.h"
 #include "components/UITheme.h"
 #include "fontIds.h"
 #include "network/CrossPointWebServer.h"
+#include "news/NewsStore.h"
 #include "platform/LauncherEnv.h"
 #include "platform/UsbSerialJtagHandoff.h"
 #include "sync/SyncEngine.h"
@@ -69,6 +72,7 @@
 #include "util/SlideSwitch.h"
 #include "util/TaskWatchdog.h"
 #include "util/Timezones.h"
+#include "weather/WeatherStore.h"
 
 #if CROSSPOINT_VECTOR_FONTS
 // Rendering (incl. FreeType TTF rasterization) runs on the Arduino loop task.
@@ -831,6 +835,13 @@ void setup() {
     activityManager.goToFullScreenMessage("SD card error", EpdFontFamily::BOLD);
     return;
   }
+
+  // Ensure visible /config/ placeholder files exist right after SD mount so
+  // they are immediately editable over Wi-Fi File Transfer.
+  CARD_STORE.ensureConfigFile();
+  CALENDAR_STORE.ensureConfigFile();
+  WEATHER_STORE.ensureConfigFile();
+  NEWS_STORE.ensureConfigFile();
 
   HalSystem::checkPanic();
 

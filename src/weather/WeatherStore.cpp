@@ -68,12 +68,15 @@ bool WeatherStore::writeSampleConfig() {
   return ok;
 }
 
+bool WeatherStore::ensureConfigFile() {
+  Storage.mkdir("/config");
+  if (Storage.exists(CONFIG_PATH)) return true;
+  if (migrateLegacyFile(LEGACY_CONFIG_PATH, CONFIG_PATH)) return true;
+  return writeSampleConfig();
+}
+
 bool WeatherStore::loadConfig() {
-  if (!Storage.exists(CONFIG_PATH)) {
-    if (!migrateLegacyFile(LEGACY_CONFIG_PATH, CONFIG_PATH)) {
-      writeSampleConfig();
-    }
-  }
+  ensureConfigFile();
   HalFile file = Storage.open(CONFIG_PATH, O_RDONLY);
   if (!file) {
     lastError_ = "Cannot open /config/weather.json";

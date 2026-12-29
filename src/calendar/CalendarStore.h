@@ -19,6 +19,8 @@ class CalendarStore {
   static constexpr const char* EVENTS_PATH = "/config/calendar.json";
   static constexpr const char* LEGACY_EVENTS_PATH = "/.crosspoint/calendar.json";
 
+  // Ensure /config/calendar.json exists (migrating from /.crosspoint/ or writing sample template).
+  bool ensureConfigFile();
   bool load();
   std::vector<std::string> eventsForDate(int year, int month, int day, const lunar::LunarDate& lunar) const;
   bool hasEventOnDate(int year, int month, int day, const lunar::LunarDate& lunar) const;

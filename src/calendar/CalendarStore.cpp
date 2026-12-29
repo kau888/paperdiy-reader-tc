@@ -71,15 +71,18 @@ bool CalendarStore::writeSampleFile() {
   return ok;
 }
 
+bool CalendarStore::ensureConfigFile() {
+  Storage.mkdir("/config");
+  if (Storage.exists(EVENTS_PATH)) return true;
+  if (migrateLegacyFile(LEGACY_EVENTS_PATH, EVENTS_PATH)) return true;
+  return writeSampleFile();
+}
+
 bool CalendarStore::load() {
   events_.clear();
   lastError_.clear();
 
-  if (!Storage.exists(EVENTS_PATH)) {
-    if (!migrateLegacyFile(LEGACY_EVENTS_PATH, EVENTS_PATH)) {
-      writeSampleFile();
-    }
-  }
+  ensureConfigFile();
 
   HalFile file = Storage.open(EVENTS_PATH, O_RDONLY);
   if (!file) {
