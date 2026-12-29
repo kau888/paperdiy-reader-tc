@@ -12,12 +12,15 @@
 #include "fontIds.h"
 
 namespace {
-constexpr const char* kMenuItems[4] = {
+constexpr const char* kMenuItems[6] = {
     "Today's News",
     "Saved Articles",
     "Archive (2 days)",
+    "Archive Read",
+    "Archive All",
     "Sources (Check / Uncheck)",
 };
+constexpr int kMenuCount = 6;
 }  // namespace
 
 void NewsActivity::onEnter() {
@@ -53,6 +56,18 @@ void NewsActivity::loop() {
         openFolder(NewsStore::Folder::SAVED);
       } else if (menuIndex_ == 2) {
         openFolder(NewsStore::Folder::ARCHIVE);
+      } else if (menuIndex_ == 3) {
+        const int moved = NEWS_STORE.archiveReadArticles();
+        char buf[48];
+        std::snprintf(buf, sizeof(buf), "Archived %d read", moved);
+        statusNote_ = buf;
+        requestUpdate();
+      } else if (menuIndex_ == 4) {
+        const int moved = NEWS_STORE.archiveAllArticles();
+        char buf[48];
+        std::snprintf(buf, sizeof(buf), "Archived %d items", moved);
+        statusNote_ = buf;
+        requestUpdate();
       } else {
         mode_ = ViewMode::SOURCES;
         sourceIndex_ = 0;
@@ -62,11 +77,13 @@ void NewsActivity::loop() {
       return;
     }
     buttonNavigator_.onNext([this] {
-      menuIndex_ = (menuIndex_ + 1) % 4;
+      menuIndex_ = (menuIndex_ + 1) % kMenuCount;
+      statusNote_.clear();
       requestUpdate();
     });
     buttonNavigator_.onPrevious([this] {
-      menuIndex_ = (menuIndex_ + 3) % 4;
+      menuIndex_ = (menuIndex_ + kMenuCount - 1) % kMenuCount;
+      statusNote_.clear();
       requestUpdate();
     });
     return;
@@ -104,10 +121,14 @@ void NewsActivity::loop() {
     const int count = static_cast<int>(articles_.size());
     if (mappedInput.wasReleased(MappedInputManager::Button::Back)) {
       mode_ = ViewMode::MENU;
+      statusNote_.clear();
       requestUpdate();
       return;
     }
     if (count > 0 && mappedInput.wasReleased(MappedInputManager::Button::Confirm)) {
+      // Opening the article marks it as read so sync auto-archives only read items.
+      NEWS_STORE.markArticleRead(articles_[listIndex_].filename);
+      articles_[listIndex_].read = true;
       statusNote_.clear();
       mode_ = ViewMode::READ;
       requestUpdate();
@@ -128,8 +149,8 @@ void NewsActivity::loop() {
 
   // ViewMode::READ
   if (mappedInput.wasReleased(MappedInputManager::Button::Back)) {
-    if (activeFolder_ == NewsStore::Folder::SAVED) {
-      articles_ = NEWS_STORE.listArticles(NewsStore::Folder::SAVED);
+    if (activeFolder_ == NewsStore::Folder::SAVED || activeFolder_ == NewsStore::Folder::ARCHIVE) {
+      articles_ = NEWS_STORE.listArticles(activeFolder_);
       if (listIndex_ >= static_cast<int>(articles_.size())) {
         listIndex_ = std::max(0, static_cast<int>(articles_.size()) - 1);
       }
@@ -142,7 +163,20 @@ void NewsActivity::loop() {
   if (listIndex_ >= 0 && listIndex_ < static_cast<int>(articles_.size())) {
     if (mappedInput.wasReleased(MappedInputManager::Button::Confirm)) {
       const auto& art = articles_[listIndex_];
-      if (NEWS_STORE.isArticleSaved(art.filename)) {
+      if (activeFolder_ == NewsStore::Folder::ARCHIVE) {
+        if (NEWS_STORE.moveArchiveToSaved(art)) {
+          articles_.erase(articles_.begin() + listIndex_);
+          if (articles_.empty()) {
+            listIndex_ = 0;
+            mode_ = ViewMode::LIST;
+          } else if (listIndex_ >= static_cast<int>(articles_.size())) {
+            listIndex_ = static_cast<int>(articles_.size()) - 1;
+          }
+          statusNote_ = "Moved to Saved";
+        } else {
+          statusNote_ = "Save failed";
+        }
+      } else if (NEWS_STORE.isArticleSaved(art.filename)) {
         NEWS_STORE.removeSavedArticle(art.filename);
         statusNote_ = "Removed from Saved";
       } else {
@@ -155,11 +189,15 @@ void NewsActivity::loop() {
     const int count = static_cast<int>(articles_.size());
     buttonNavigator_.onNext([this, count] {
       listIndex_ = (listIndex_ + 1) % count;
+      NEWS_STORE.markArticleRead(articles_[listIndex_].filename);
+      articles_[listIndex_].read = true;
       statusNote_.clear();
       requestUpdate();
     });
     buttonNavigator_.onPrevious([this, count] {
       listIndex_ = (listIndex_ - 1 + count) % count;
+      NEWS_STORE.markArticleRead(articles_[listIndex_].filename);
+      articles_[listIndex_].read = true;
       statusNote_.clear();
       requestUpdate();
     });
@@ -198,34 +236,39 @@ void NewsActivity::renderMenu() {
   }
 
   const int pad = 18;
-  const int rowH = 82;
-  int y = metrics.topPadding + metrics.headerHeight + 28;
-  for (int i = 0; i < 4; ++i) {
+  const int rowH = 68;
+  int y = metrics.topPadding + metrics.headerHeight + 20;
+  for (int i = 0; i < kMenuCount; ++i) {
     const bool selected = (i == menuIndex_);
     if (selected) {
-      renderer.fillRect(pad, y, pageW - pad * 2, rowH - 10, true);
+      renderer.fillRect(pad, y, pageW - pad * 2, rowH - 8, true);
     } else {
-      renderer.drawRect(pad, y, pageW - pad * 2, rowH - 10, true);
+      renderer.drawRect(pad, y, pageW - pad * 2, rowH - 8, true);
     }
     const bool ink = !selected;
     std::string label = kMenuItems[i];
-    if (i == 3) {
+    if (i == 5) {
       char buf[32];
       std::snprintf(buf, sizeof(buf), " (%d/%zu on)", enabledCount, NEWS_STORE.sources().size());
       label += buf;
     }
-    const int textY = y + (rowH - 10 - renderer.getLineHeight(UI_12_FONT_ID)) / 2;
+    const int textY = y + (rowH - 8 - renderer.getLineHeight(UI_12_FONT_ID)) / 2;
     renderer.drawText(UI_12_FONT_ID, pad + 16, textY, label.c_str(), ink, EpdFontFamily::BOLD);
     y += rowH;
+  }
+
+  if (!statusNote_.empty()) {
+    renderer.drawCenteredText(UI_10_FONT_ID, pageH - metrics.buttonHintsHeight - 62, statusNote_.c_str(), true,
+                              EpdFontFamily::BOLD);
   }
 
   char noteBuf[96];
   std::snprintf(noteBuf, sizeof(noteBuf), "Auto-sync on USB: %s (%02d:%02d)  ·  Archive: %d days",
                 NEWS_STORE.autoSyncOnUsb() ? "ON" : "OFF", NEWS_STORE.autoSyncHour(), NEWS_STORE.autoSyncMinute(),
                 NEWS_STORE.archiveDays());
-  renderer.drawCenteredText(SMALL_FONT_ID, pageH - metrics.buttonHintsHeight - 36, noteBuf, true);
+  renderer.drawCenteredText(SMALL_FONT_ID, pageH - metrics.buttonHintsHeight - 32, noteBuf, true);
 
-  const auto labels = mappedInput.mapLabels("Home", "Open", "Up", "Down");
+  const auto labels = mappedInput.mapLabels("Home", "Select", "Up", "Down");
   GUI.drawButtonHints(renderer, labels.btn1, labels.btn2, labels.btn3, labels.btn4);
 }
 
@@ -273,7 +316,8 @@ void NewsActivity::renderList() {
     const std::string heading = (saved ? "★ " : "") + art.title;
     const Rect titleBounds{pad + 10, y + 6, pageW - pad * 2 - 20, renderer.getLineHeight(UI_10_FONT_ID) + 4};
     UITheme::drawCenteredWrappedText(renderer, titleBounds, UI_10_FONT_ID, heading.c_str(), 1, ink,
-                                     EpdFontFamily::BOLD, UITheme::TextVerticalAlignment::TOP);
+                                     art.read ? EpdFontFamily::REGULAR : EpdFontFamily::BOLD,
+                                     UITheme::TextVerticalAlignment::TOP);
 
     const std::string meta = art.source + " · " + art.category;
     renderer.drawText(SMALL_FONT_ID, pad + 10, y + rowH - 30, meta.c_str(), ink);

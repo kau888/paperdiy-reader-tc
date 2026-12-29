@@ -23,6 +23,7 @@ struct NewsArticle {
   std::string link;
   std::string summary;
   int64_t savedEpoch = 0;
+  bool read = false;
 };
 
 class NewsStore {
@@ -32,6 +33,7 @@ class NewsStore {
   static constexpr const char* TODAY_DIR = "/.crosspoint/news/today";
   static constexpr const char* ARCHIVE_DIR = "/.crosspoint/news/archive";
   static constexpr const char* SAVED_DIR = "/.crosspoint/news/saved";
+  static constexpr const char* READ_IDS_PATH = "/.crosspoint/news/read_ids.txt";
   static constexpr int CURRENT_SCHEMA_VERSION = 2;
 
   enum class Folder { TODAY, SAVED, ARCHIVE };
@@ -41,8 +43,16 @@ class NewsStore {
 
   void ensureDirs();
 
-  // Move all articles from today/ into archive/, then delete archive/ files older than archiveDays_.
+  // Move READ articles from today/ into archive/, then delete archive/ files older than archiveDays_.
   void rotateAndPruneArchive(int64_t nowEpoch);
+
+  // Manual archive actions from News menu; returns number of articles moved.
+  int archiveReadArticles();
+  int archiveAllArticles();
+
+  // Read-status tracking (stored as 8-hex-char hashes in read_ids.txt).
+  void markArticleRead(const std::string& filename);
+  bool isArticleRead(const std::string& filename) const;
 
   // Compute stable 8-hex-char article hash (independent of list order or fetch timestamp).
   static std::string computeArticleHash(const NewsSource& src, const RssItem& item);
@@ -62,8 +72,9 @@ class NewsStore {
   // List articles in a folder (newest first).
   std::vector<NewsArticle> listArticles(Folder folder) const;
 
-  // Toggle saved state: copies today/archive article to saved/, or removes from saved/.
+  // Toggle saved state: copies today article to saved/, moves archive article to saved/, or removes from saved/.
   bool saveArticle(const NewsArticle& article) const;
+  bool moveArchiveToSaved(const NewsArticle& article) const;
   bool removeSavedArticle(const std::string& filename) const;
   bool isArticleSaved(const std::string& filename) const;
 
@@ -78,12 +89,17 @@ class NewsStore {
 
  private:
   void populateDefaultSources();
+  void ensureReadHashesLoaded() const;
+  void saveReadHashes() const;
+  int moveTodayToArchive(bool onlyRead);
   void collectHashesInDir(const char* dirPath, std::unordered_set<std::string>& out) const;
   static const char* folderPath(Folder folder);
   static bool readArticleFile(const std::string& fullPath, const std::string& filename, NewsArticle& out);
   static uint32_t fnv1a(const std::string& s);
 
   std::vector<NewsSource> sources_;
+  mutable std::unordered_set<std::string> readHashes_;
+  mutable bool readHashesLoaded_ = false;
   bool autoSyncOnUsb_ = true;
   int autoSyncHour_ = 7;
   int autoSyncMinute_ = 30;
