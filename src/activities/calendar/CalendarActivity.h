@@ -4,6 +4,9 @@
 #include "util/ButtonNavigator.h"
 
 class CalendarActivity final : public Activity {
+  enum class ViewMode { MONTH, DETAIL };
+
+  ViewMode mode_ = ViewMode::MONTH;
   int year_ = 2026;
   int month_ = 12;
   int day_ = 28;
@@ -23,5 +26,6 @@ class CalendarActivity final : public Activity {
 
  private:
   void shiftDay(int delta);
-  void shiftMonth(int delta);
+  void renderMonthView();
+  void renderDetailView();
 };

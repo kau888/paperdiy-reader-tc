@@ -23,6 +23,7 @@ void CalendarActivity::onEnter() {
   Activity::onEnter();
   timezones::applyToClock();
   CALENDAR_STORE.load();
+  mode_ = ViewMode::MONTH;
 
   const time_t now = std::time(nullptr);
   if (now >= 1700000000) {
@@ -38,7 +39,7 @@ void CalendarActivity::onEnter() {
   } else {
     year_ = 2026;
     month_ = 12;
-    day_ = 28;
+    day_ = 29;
     todayYear_ = 0;
     todayMonth_ = 0;
     todayDay_ = 0;
@@ -68,28 +69,18 @@ void CalendarActivity::shiftDay(int delta) {
   year_ = std::clamp(year_, 1900, 2100);
 }
 
-void CalendarActivity::shiftMonth(int delta) {
-  month_ += delta;
-  while (month_ < 1) {
-    month_ += 12;
-    --year_;
-  }
-  while (month_ > 12) {
-    month_ -= 12;
-    ++year_;
-  }
-  year_ = std::clamp(year_, 1900, 2100);
-  const int maxDay = lunar::daysInSolarMonth(year_, month_);
-  if (day_ > maxDay) day_ = maxDay;
-}
-
 void CalendarActivity::loop() {
   if (mappedInput.wasReleased(MappedInputManager::Button::Back)) {
-    onGoHome();
+    if (mode_ == ViewMode::DETAIL) {
+      mode_ = ViewMode::MONTH;
+      requestUpdate();
+    } else {
+      onGoHome();
+    }
     return;
   }
   if (mappedInput.wasReleased(MappedInputManager::Button::Confirm)) {
-    shiftMonth(1);
+    mode_ = (mode_ == ViewMode::MONTH) ? ViewMode::DETAIL : ViewMode::MONTH;
     requestUpdate();
     return;
   }
@@ -106,12 +97,21 @@ void CalendarActivity::loop() {
 
 void CalendarActivity::render(RenderLock&&) {
   renderer.clearScreen();
+  if (mode_ == ViewMode::DETAIL) {
+    renderDetailView();
+  } else {
+    renderMonthView();
+  }
+  renderer.displayBuffer(HalDisplay::FAST_REFRESH);
+}
 
+void CalendarActivity::renderMonthView() {
   const auto& metrics = UITheme::getInstance().getMetrics();
   const int pageW = renderer.getScreenWidth();
   const int pageH = renderer.getScreenHeight();
 
   const lunar::LunarDate selLunar = lunar::solarToLunar(year_, month_, day_);
+  const lunar::TungShingInfo ts = lunar::getTungShing(year_, month_, day_);
   char headerBuf[64];
   std::snprintf(headerBuf, sizeof(headerBuf), "%04d-%02d  %s", year_, month_,
                 selLunar.valid ? lunar::formatYearGanzhiZodiacTC(selLunar.year).c_str() : "");
@@ -135,7 +135,7 @@ void CalendarActivity::render(RenderLock&&) {
   const int totalDays = lunar::daysInSolarMonth(year_, month_);
   const int rows = (firstDow + totalDays + 6) / 7;
   const int cellsTop = gridTop + weekdayH + 4;
-  const int cellH = std::min(82, (pageH - cellsTop - 250) / std::max(5, rows));
+  const int cellH = std::min(80, (pageH - cellsTop - 275) / std::max(5, rows));
 
   for (int d = 1; d <= totalDays; ++d) {
     const int slot = firstDow + (d - 1);
@@ -162,12 +162,14 @@ void CalendarActivity::render(RenderLock&&) {
     char dayStr[8];
     std::snprintf(dayStr, sizeof(dayStr), "%d", d);
     const int dayW = renderer.getTextWidth(UI_12_FONT_ID, dayStr);
-    renderer.drawText(UI_12_FONT_ID, x + (cellW - dayW) / 2, y + 8, dayStr, ink, EpdFontFamily::BOLD);
+    renderer.drawText(UI_12_FONT_ID, x + (cellW - dayW) / 2, y + 7, dayStr, ink, EpdFontFamily::BOLD);
 
-    // Sub-label: festival > lunar month (on day 1) > lunar day
+    // Sub-label: festival > solar term > lunar month (on day 1) > lunar day
     std::string sub;
     if (const char* fest = lunar::festivalTC(ld)) {
       sub = fest;
+    } else if (const char* term = lunar::solarTermTC(year_, month_, d)) {
+      sub = term;
     } else if (ld.valid && ld.day == 1) {
       sub = lunar::formatMonthTC(ld.month, ld.isLeap);
     } else if (ld.valid) {
@@ -175,16 +177,16 @@ void CalendarActivity::render(RenderLock&&) {
     }
     if (!sub.empty()) {
       const int subW = renderer.getTextWidth(SMALL_FONT_ID, sub.c_str());
-      renderer.drawText(SMALL_FONT_ID, x + (cellW - subW) / 2, y + cellH - 28, sub.c_str(), ink);
+      renderer.drawText(SMALL_FONT_ID, x + (cellW - subW) / 2, y + cellH - 27, sub.c_str(), ink);
     }
 
     if (hasEvent) {
-      renderer.fillRect(x + cellW / 2 - 3, y + cellH - 10, 6, 4, ink);
+      renderer.fillRect(x + cellW / 2 - 3, y + cellH - 9, 6, 4, ink);
     }
   }
 
   // Detail section below the grid
-  int detailY = cellsTop + rows * cellH + 14;
+  int detailY = cellsTop + rows * cellH + 12;
   renderer.drawLine(pad, detailY, pageW - pad, detailY, true);
   detailY += 10;
 
@@ -192,38 +194,140 @@ void CalendarActivity::render(RenderLock&&) {
   char dateLine[64];
   std::snprintf(dateLine, sizeof(dateLine), "%04d-%02d-%02d (%s)", year_, month_, day_, kWeekdays[selDow]);
   renderer.drawText(UI_12_FONT_ID, pad + 6, detailY, dateLine, true, EpdFontFamily::BOLD);
-  detailY += renderer.getLineHeight(UI_12_FONT_ID) + 6;
+  detailY += renderer.getLineHeight(UI_12_FONT_ID) + 5;
 
   std::string lunarLine = lunar::formatFullTC(selLunar);
   if (const char* fest = lunar::festivalTC(selLunar)) {
     lunarLine += "  ·  ";
     lunarLine += fest;
   }
+  if (ts.solarTerm) {
+    lunarLine += "  ·  ";
+    lunarLine += ts.solarTerm;
+  }
   renderer.drawText(UI_10_FONT_ID, pad + 6, detailY, lunarLine.c_str(), true);
-  detailY += renderer.getLineHeight(UI_10_FONT_ID) + 8;
+  detailY += renderer.getLineHeight(UI_10_FONT_ID) + 6;
+
+  // Compact 1-line 通勝 summary
+  if (ts.valid) {
+    const std::string tsLine = ts.dayPillar + " · " + ts.officer + " · " + ts.clashSimple;
+    renderer.drawText(UI_10_FONT_ID, pad + 6, detailY, tsLine.c_str(), true, EpdFontFamily::BOLD);
+    detailY += renderer.getLineHeight(UI_10_FONT_ID) + 6;
+  }
 
   if (!clockSynced_) {
-    renderer.drawText(SMALL_FONT_ID, pad + 6, detailY, "Clock not synced (connect Wi-Fi for today's date)", true);
-    detailY += renderer.getLineHeight(SMALL_FONT_ID) + 6;
+    renderer.drawText(SMALL_FONT_ID, pad + 6, detailY, "Clock not synced (connect Wi-Fi for today)", true);
+    detailY += renderer.getLineHeight(SMALL_FONT_ID) + 5;
   }
 
   const auto events = CALENDAR_STORE.eventsForDate(year_, month_, day_, selLunar);
   const int maxDetailY = pageH - metrics.buttonHintsHeight - 8;
-  if (events.empty()) {
-    if (detailY + 20 < maxDetailY) {
-      renderer.drawText(UI_10_FONT_ID, pad + 6, detailY, "No events", true);
-    }
-  } else {
+  for (const auto& ev : events) {
+    if (detailY + renderer.getLineHeight(UI_10_FONT_ID) > maxDetailY) break;
+    const std::string line = std::string("• ") + ev;
+    renderer.drawText(UI_10_FONT_ID, pad + 6, detailY, line.c_str(), true);
+    detailY += renderer.getLineHeight(UI_10_FONT_ID) + 4;
+  }
+
+  const auto labels = mappedInput.mapLabels("Home", "通勝", "Day -", "Day +");
+  GUI.drawButtonHints(renderer, labels.btn1, labels.btn2, labels.btn3, labels.btn4);
+}
+
+void CalendarActivity::renderDetailView() {
+  const auto& metrics = UITheme::getInstance().getMetrics();
+  const int pageW = renderer.getScreenWidth();
+  const int pageH = renderer.getScreenHeight();
+
+  const lunar::LunarDate ld = lunar::solarToLunar(year_, month_, day_);
+  const lunar::TungShingInfo ts = lunar::getTungShing(year_, month_, day_);
+  const int dow = lunar::dayOfWeek(year_, month_, day_);
+
+  char headerBuf[64];
+  std::snprintf(headerBuf, sizeof(headerBuf), "通勝  %04d-%02d-%02d (%s)", year_, month_, day_, kWeekdays[dow]);
+  GUI.drawHeader(renderer, Rect{0, metrics.topPadding, pageW, metrics.headerHeight}, headerBuf);
+
+  const int pad = metrics.contentSidePadding + 8;
+  const int contentW = pageW - pad * 2;
+  const int line10 = renderer.getLineHeight(UI_10_FONT_ID);
+  const int line12 = renderer.getLineHeight(UI_12_FONT_ID);
+  int y = metrics.topPadding + metrics.headerHeight + 20;
+
+  // Lunar date + festival/solar term banner
+  renderer.drawText(UI_12_FONT_ID, pad, y, lunar::formatFullTC(ld).c_str(), true, EpdFontFamily::BOLD);
+  y += line12 + 8;
+
+  std::string tags = lunar::formatYearGanzhiZodiacTC(ld.year);
+  if (const char* fest = lunar::festivalTC(ld)) {
+    tags += "  ·  ";
+    tags += fest;
+  }
+  if (ts.solarTerm) {
+    tags += "  ·  節氣: ";
+    tags += ts.solarTerm;
+  }
+  renderer.drawText(UI_10_FONT_ID, pad, y, tags.c_str(), true);
+  y += line10 + 14;
+  renderer.drawLine(pad, y, pageW - pad, y, true);
+  y += 14;
+
+  if (ts.valid) {
+    // Pillars
+    const std::string pillars = "干支: " + ts.yearPillar + "  " + ts.monthPillar + "  " + ts.dayPillar;
+    renderer.drawText(UI_12_FONT_ID, pad, y, pillars.c_str(), true, EpdFontFamily::BOLD);
+    y += line12 + 10;
+
+    // 建除 & 納音
+    const std::string officerLine = std::string("建除: ") + ts.officer + "日    五行: " + ts.nayin;
+    renderer.drawText(UI_10_FONT_ID, pad, y, officerLine.c_str(), true);
+    y += line10 + 10;
+
+    // 沖煞
+    const std::string clashLine = "沖煞: " + ts.clashFull;
+    renderer.drawText(UI_10_FONT_ID, pad, y, clashLine.c_str(), true);
+    y += line10 + 14;
+
+    renderer.drawLine(pad, y, pageW - pad, y, true);
+    y += 14;
+
+    // 宜
+    renderer.drawText(UI_12_FONT_ID, pad, y, "宜", true, EpdFontFamily::BOLD);
+    const Rect yiBounds{pad + 38, y, contentW - 38, line10 * 3};
+    UITheme::drawCenteredWrappedText(renderer, yiBounds, UI_10_FONT_ID, ts.yi, 3, true, EpdFontFamily::REGULAR,
+                                     UITheme::TextVerticalAlignment::TOP);
+    y += line10 * 2 + 18;
+
+    // 忌
+    renderer.drawText(UI_12_FONT_ID, pad, y, "忌", true, EpdFontFamily::BOLD);
+    const Rect jiBounds{pad + 38, y, contentW - 38, line10 * 3};
+    UITheme::drawCenteredWrappedText(renderer, jiBounds, UI_10_FONT_ID, ts.ji, 3, true, EpdFontFamily::REGULAR,
+                                     UITheme::TextVerticalAlignment::TOP);
+    y += line10 * 2 + 18;
+
+    renderer.drawLine(pad, y, pageW - pad, y, true);
+    y += 14;
+
+    // 吉時
+    const std::string luckyLine = "吉時: " + ts.luckyHours;
+    renderer.drawText(UI_10_FONT_ID, pad, y, luckyLine.c_str(), true, EpdFontFamily::BOLD);
+    y += line10 + 14;
+  }
+
+  // Events for the day
+  const auto events = CALENDAR_STORE.eventsForDate(year_, month_, day_, ld);
+  const int maxY = pageH - metrics.buttonHintsHeight - 10;
+  if (!events.empty() && y + line10 < maxY) {
+    renderer.drawLine(pad, y, pageW - pad, y, true);
+    y += 12;
+    renderer.drawText(UI_10_FONT_ID, pad, y, "日程:", true, EpdFontFamily::BOLD);
+    y += line10 + 6;
     for (const auto& ev : events) {
-      if (detailY + renderer.getLineHeight(UI_10_FONT_ID) > maxDetailY) break;
+      if (y + line10 > maxY) break;
       const std::string line = std::string("• ") + ev;
-      renderer.drawText(UI_10_FONT_ID, pad + 6, detailY, line.c_str(), true);
-      detailY += renderer.getLineHeight(UI_10_FONT_ID) + 4;
+      renderer.drawText(UI_10_FONT_ID, pad, y, line.c_str(), true);
+      y += line10 + 4;
     }
   }
 
-  const auto labels = mappedInput.mapLabels("Home", "Next Mo", "Day -", "Day +");
+  const auto labels = mappedInput.mapLabels("Month", "Month", "Day -", "Day +");
   GUI.drawButtonHints(renderer, labels.btn1, labels.btn2, labels.btn3, labels.btn4);
-
-  renderer.displayBuffer(HalDisplay::FAST_REFRESH);
 }

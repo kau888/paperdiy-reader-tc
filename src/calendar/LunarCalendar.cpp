@@ -1,5 +1,6 @@
 #include "LunarCalendar.h"
 
+#include <cmath>
 #include <cstdint>
 
 namespace lunar {
@@ -34,6 +35,77 @@ constexpr uint32_t kLunarInfo[201] = {
     0x0d520,                                                                                   // 2100
 };
 
+// Classic 24 Solar Term minute offsets from 小寒 of year 1900 (UTC+8 base).
+constexpr int32_t kSolarTermMinutes[24] = {
+    0,       21208,   42467,   63836,   85337,   107014,  128867,  150921,
+    173149,  195551,  218072,  240693,  263343,  285989,  308563,  331033,
+    353350,  375494,  397447,  419210,  440795,  462224,  483532,  504758,
+};
+
+const char* const kSolarTermsTC[24] = {
+    "小寒", "大寒", "立春", "雨水", "驚蟄", "春分",
+    "清明", "穀雨", "立夏", "小滿", "芒種", "夏至",
+    "小暑", "大暑", "立秋", "處暑", "白露", "秋分",
+    "寒露", "霜降", "立冬", "小雪", "大雪", "冬至",
+};
+
+const char* const kMonthNamesTC[12] = {"正月", "二月", "三月", "四月", "五月", "六月",
+                                       "七月", "八月", "九月", "十月", "十一月", "臘月"};
+const char* const kTenTC[4] = {"初", "十", "廿", "三"};
+const char* const kDigitTC[10] = {"十", "一", "二", "三", "四", "五", "六", "七", "八", "九"};
+const char* const kStemsTC[10] = {"甲", "乙", "丙", "丁", "戊", "己", "庚", "辛", "壬", "癸"};
+const char* const kBranchesTC[12] = {"子", "丑", "寅", "卯", "辰", "巳", "午", "未", "申", "酉", "戌", "亥"};
+const char* const kZodiacTC[12] = {"鼠", "牛", "虎", "兔", "龍", "蛇", "馬", "羊", "猴", "雞", "狗", "豬"};
+
+// 建除十二神
+const char* const kOfficersTC[12] = {"建", "除", "滿", "平", "定", "執", "破", "危", "成", "收", "開", "閉"};
+
+// Standard 宜 / 忌 lists derived from 建除十二神 (Traditional Chinese)
+const char* const kYiByOfficer[12] = {
+    "出行、上任、會友、上書、入學",        // 建
+    "祭祀、祈福、求嗣、解除、沐浴、掃舍",  // 除
+    "祈福、求嗣、開市、交易、立券、納財",  // 滿
+    "修飾垣牆、平治道塗、餘事勿取",        // 平
+    "祭祀、祈福、求嗣、納采、訂盟、冠笄",  // 定
+    "祭祀、祈福、捕捉、畋獵、造屋",        // 執
+    "破屋、壞垣、治病、求醫",              // 破
+    "祭祀、祈福、安床、拆卸、破土",        // 危
+    "祭祀、祈福、開市、交易、立券、納財、入學",  // 成
+    "納財、交易、立券、捕捉、結網",        // 收
+    "祭祀、祈福、出行、開市、交易、納采、動土",  // 開
+    "祭祀、祈福、築堤、修造、補垣",        // 閉
+};
+
+const char* const kJiByOfficer[12] = {
+    "動土、開倉、嫁娶、安葬",        // 建
+    "嫁娶、開市、出行、移徙",        // 除
+    "嫁娶、安葬、造船、動土",        // 滿
+    "嫁娶、開市、移徙、入宅、動土",  // 平
+    "訴訟、出行、動土、安葬",        // 定
+    "開市、交易、納財、移徙",        // 執
+    "嫁娶、開市、出行、簽約、入宅",  // 破
+    "登高、行船、出行、動土",        // 危
+    "訴訟、安葬、詞訟",              // 成
+    "嫁娶、安葬、開市、出行",        // 收
+    "安葬、訴訟、伐木",              // 開
+    "開市、交易、納財、嫁娶、出行",  // 閉
+};
+
+// 納音五行 (30 entries for 60 sexagenary pairs, indexed by ganzhi / 2)
+const char* const kNayinTC[30] = {
+    "海中金", "爐中火", "大林木", "路旁土", "劍鋒金",
+    "山頭火", "澗下水", "城頭土", "白蠟金", "楊柳木",
+    "泉中水", "屋上土", "霹靂火", "松柏木", "長流水",
+    "沙中金", "山下火", "平地木", "壁上土", "金箔金",
+    "覆燈火", "天河水", "大驛土", "釵釧金", "桑柘木",
+    "大溪水", "沙中土", "天上火", "石榴木", "大海水",
+};
+
+// 煞方 by day branch (0=子..11=亥)
+const char* const kShaDirTC[12] = {
+    "南", "東", "北", "西", "南", "東", "北", "西", "南", "東", "北", "西",
+};
+
 int leapMonth(int y) { return static_cast<int>(kLunarInfo[y - 1900] & 0x0F); }
 
 int leapDays(int y) {
@@ -53,7 +125,7 @@ int lunarYearDays(int y) {
 
 bool isLeapSolarYear(int y) { return (y % 4 == 0 && y % 100 != 0) || (y % 400 == 0); }
 
-// Days from civil date to epoch (Howard Hinnant's algorithm, exact for all Gregorian dates).
+// Days from civil date to Unix epoch (Howard Hinnant's algorithm, exact for all Gregorian dates).
 int64_t daysFromCivil(int y, int m, int d) {
   y -= (m <= 2) ? 1 : 0;
   const int64_t era = (y >= 0 ? y : y - 399) / 400;
@@ -66,13 +138,43 @@ int64_t daysFromCivil(int y, int m, int d) {
 // Reference: 1900-01-31 is Lunar 1900-01-01.
 const int64_t kBaseDays = daysFromCivil(1900, 1, 31);
 
-const char* const kMonthNamesTC[12] = {"正月", "二月", "三月", "四月", "五月", "六月",
-                                       "七月", "八月", "九月", "十月", "十一月", "臘月"};
-const char* const kTenTC[4] = {"初", "十", "廿", "三"};
-const char* const kDigitTC[10] = {"十", "一", "二", "三", "四", "五", "六", "七", "八", "九"};
-const char* const kStemsTC[10] = {"甲", "乙", "丙", "丁", "戊", "己", "庚", "辛", "壬", "癸"};
-const char* const kBranchesTC[12] = {"子", "丑", "寅", "卯", "辰", "巳", "午", "未", "申", "酉", "戌", "亥"};
-const char* const kZodiacTC[12] = {"鼠", "牛", "虎", "兔", "龍", "蛇", "馬", "羊", "猴", "雞", "狗", "豬"};
+// Day-of-month (in Gregorian calendar, UTC+8) of solar term index (0..23) in year `y`.
+// Reference instant: 1900-01-06 02:05:00 UTC (10:05:00 UTC+8) is 小寒 (index 0).
+int solarTermDay(int year, int termIdx) {
+  // Exact day offset from Unix epoch (1970-01-01) for 1900-01-06 10:05:00 UTC+8
+  static const double kBaseEpochDays =
+      static_cast<double>(daysFromCivil(1900, 1, 6)) + (10.0 * 60.0 + 5.0) / 1440.0;
+  const double termDays =
+      kBaseEpochDays + 365.2422 * static_cast<double>(year - 1900) +
+      static_cast<double>(kSolarTermMinutes[termIdx]) / 1440.0;
+  const int64_t wholeDay = static_cast<int64_t>(std::floor(termDays));
+
+  // Convert wholeDay back to (y, m, d) using Howard Hinnant's civil_from_days.
+  const int64_t z = wholeDay + 719468;
+  const int64_t era = (z >= 0 ? z : z - 146096) / 146097;
+  const unsigned doe = static_cast<unsigned>(z - era * 146097);
+  const unsigned yoe = (doe - doe / 1460 + doe / 36524 - doe / 146096) / 365;
+  const int64_t y = static_cast<int64_t>(yoe) + era * 400;
+  const unsigned doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+  const unsigned mp = (5 * doy + 2) / 153;
+  const unsigned d = doy - (153 * mp + 2) / 5 + 1;
+  (void)y;
+  return static_cast<int>(d);
+}
+
+// Sexagenary index (0..59) for a Gregorian date's day pillar.
+// Reference: 1970-01-01 (daysFromCivil == 0) is 辛巳 (index 17).
+int dayGanzhiIndex(int year, int month, int day) {
+  int64_t idx = (daysFromCivil(year, month, day) + 17) % 60;
+  if (idx < 0) idx += 60;
+  return static_cast<int>(idx);
+}
+
+std::string formatGanzhi(int idx) {
+  idx %= 60;
+  if (idx < 0) idx += 60;
+  return std::string(kStemsTC[idx % 10]) + kBranchesTC[idx % 12];
+}
 
 }  // namespace
 
@@ -89,6 +191,15 @@ int dayOfWeek(int year, int month, int day) {
   int w = static_cast<int>((d + 4) % 7);
   if (w < 0) w += 7;
   return w;
+}
+
+const char* solarTermTC(int year, int month, int day) {
+  if (year < 1900 || year > 2100 || month < 1 || month > 12) return nullptr;
+  const int t1 = (month - 1) * 2;
+  const int t2 = t1 + 1;
+  if (day == solarTermDay(year, t1)) return kSolarTermsTC[t1];
+  if (day == solarTermDay(year, t2)) return kSolarTermsTC[t2];
+  return nullptr;
 }
 
 LunarDate solarToLunar(int year, int month, int day) {
@@ -141,6 +252,76 @@ LunarDate solarToLunar(int year, int month, int day) {
   out.isLeap = isLeap;
   out.valid = true;
   return out;
+}
+
+TungShingInfo getTungShing(int year, int month, int day) {
+  TungShingInfo info;
+  if (year < 1900 || year > 2100 || month < 1 || month > 12 || day < 1 || day > daysInSolarMonth(year, month)) {
+    return info;
+  }
+
+  // Year pillar switches at 立春 (solar term index 2, early Feb).
+  const int lichunDay = solarTermDay(year, 2);
+  int gzYear = year;
+  if (month < 2 || (month == 2 && day < lichunDay)) {
+    gzYear = year - 1;
+  }
+  int yearIdx = (gzYear - 1900 + 36) % 60;  // 1900 = 庚子 (36)
+  if (yearIdx < 0) yearIdx += 60;
+
+  // Month pillar switches at the 12 節 (even indices: 0=小寒, 2=立春, ..., 22=大雪).
+  // Month offset from 寅月(0) = 立春..驚蟄-1.
+  const int jieDay = solarTermDay(year, (month - 1) * 2);
+  int monthOrderFromYin = (month + 10) % 12;  // Feb=0(寅), Mar=1(卯), ..., Jan=11(丑)
+  if (day < jieDay) {
+    monthOrderFromYin = (monthOrderFromYin + 11) % 12;
+  }
+  // Five Tigers rule (五虎遁): stem of 寅月 depends on year stem.
+  const int yearStem = yearIdx % 10;
+  const int yinMonthStem = ((yearStem % 5) * 2 + 2) % 10;
+  const int monthStem = (yinMonthStem + monthOrderFromYin) % 10;
+  const int monthBranch = (2 + monthOrderFromYin) % 12;  // 寅=2
+
+  // Day pillar
+  const int dayIdx = dayGanzhiIndex(year, month, day);
+  const int dayStem = dayIdx % 10;
+  const int dayBranch = dayIdx % 12;
+
+  // 建除十二神
+  const int officerIdx = (dayBranch - monthBranch + 12) % 12;
+
+  // 沖煞 (exact opposite stem/branch in the sexagenary cycle)
+  const int clashBranch = (dayBranch + 6) % 12;
+  const int clashStem = (dayStem + 4) % 10;  // opposite branch with matching polarity: (s+4)%10 or (s-6)%10
+  const std::string clashAnimal = kZodiacTC[clashBranch];
+  const std::string clashGz = std::string(kStemsTC[clashStem]) + kBranchesTC[clashBranch];
+  const char* shaDir = kShaDirTC[dayBranch];
+
+  // 黃道吉時 (12 神: 青龍=0, 明堂=1, 金匱=4, 天德=5, 玉堂=7, 司命=10 are auspicious)
+  // 青龍 starts at branch index ((dayBranch % 6) * 2).
+  static constexpr int kLuckyOffsets[6] = {0, 1, 4, 5, 7, 10};
+  const int qingLongStart = (dayBranch % 6) * 2;
+  std::string lucky;
+  for (int i = 0; i < 6; ++i) {
+    if (i > 0) lucky += " ";
+    lucky += kBranchesTC[(qingLongStart + kLuckyOffsets[i]) % 12];
+  }
+
+  info.valid = true;
+  info.yearPillar = formatGanzhi(yearIdx) + "年";
+  info.monthPillar = std::string(kStemsTC[monthStem]) + kBranchesTC[monthBranch] + "月";
+  info.dayPillar = formatGanzhi(dayIdx) + "日";
+  info.monthBranch = monthBranch;
+  info.dayBranch = dayBranch;
+  info.officer = kOfficersTC[officerIdx];
+  info.nayin = kNayinTC[dayIdx / 2];
+  info.solarTerm = solarTermTC(year, month, day);
+  info.clashSimple = std::string("沖") + clashAnimal + " 煞" + shaDir;
+  info.clashFull = std::string("沖") + clashAnimal + "(" + clashGz + ") 煞" + shaDir;
+  info.yi = kYiByOfficer[officerIdx];
+  info.ji = kJiByOfficer[officerIdx];
+  info.luckyHours = std::move(lucky);
+  return info;
 }
 
 std::string formatMonthTC(int month, bool isLeap) {

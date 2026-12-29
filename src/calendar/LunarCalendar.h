@@ -13,8 +13,31 @@ struct LunarDate {
   bool valid = false;
 };
 
+struct TungShingInfo {
+  bool valid = false;
+  std::string yearPillar;    // e.g. "丙午年"
+  std::string monthPillar;   // e.g. "庚子月"
+  std::string dayPillar;     // e.g. "壬申日"
+  int monthBranch = 0;       // 0..11 (子..亥)
+  int dayBranch = 0;         // 0..11 (子..亥)
+  const char* officer = "";  // 建除十二神, e.g. "開"
+  const char* nayin = "";    // 納音五行, e.g. "劍鋒金"
+  const char* solarTerm = nullptr;  // 24 solar term if on this date, else nullptr
+  std::string clashSimple;   // e.g. "沖虎 煞南"
+  std::string clashFull;     // e.g. "沖虎(丙寅) 煞南"
+  const char* yi = "";       // 宜
+  const char* ji = "";       // 忌
+  std::string luckyHours;    // 吉時, e.g. "子 丑 卯 午 申 酉"
+};
+
 // Convert Gregorian date (1900-01-31 through 2100-12-31) to Chinese Lunar date.
 LunarDate solarToLunar(int year, int month, int day);
+
+// Compute Traditional Chinese 通勝 (Tung Shing / 農民曆) details for a Gregorian date.
+TungShingInfo getTungShing(int year, int month, int day);
+
+// Return the 24 Solar Term name on the given Gregorian date, or nullptr if none.
+const char* solarTermTC(int year, int month, int day);
 
 // Traditional Chinese month name (e.g. "正月", "閏六月", "臘月").
 std::string formatMonthTC(int month, bool isLeap);
