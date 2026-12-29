@@ -39,7 +39,7 @@ bool parseDate(const char* str, int& year, int& month, int& day) {
 
 bool CalendarStore::writeSampleFile() {
   Storage.mkdir("/.crosspoint");
-  FsFile file = Storage.open(EVENTS_PATH, O_WRONLY | O_CREAT | O_TRUNC);
+  HalFile file = Storage.open(EVENTS_PATH, O_WRONLY | O_CREAT | O_TRUNC);
   if (!file) {
     LOG_ERR("CAL", "Failed to create sample %s", EVENTS_PATH);
     return false;
@@ -58,7 +58,7 @@ bool CalendarStore::load() {
     writeSampleFile();
   }
 
-  FsFile file = Storage.open(EVENTS_PATH, O_RDONLY);
+  HalFile file = Storage.open(EVENTS_PATH, O_RDONLY);
   if (!file) {
     lastError_ = "Cannot open /.crosspoint/calendar.json";
     return false;

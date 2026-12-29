@@ -23,7 +23,7 @@ constexpr const char* kSampleCardsJson =
 
 bool CardStore::writeSampleFile() {
   Storage.mkdir("/.crosspoint");
-  FsFile file = Storage.open(CARDS_PATH, O_WRONLY | O_CREAT | O_TRUNC);
+  HalFile file = Storage.open(CARDS_PATH, O_WRONLY | O_CREAT | O_TRUNC);
   if (!file) {
     LOG_ERR("CARD", "Failed to create sample %s", CARDS_PATH);
     return false;
@@ -43,7 +43,7 @@ bool CardStore::load() {
     writeSampleFile();
   }
 
-  FsFile file = Storage.open(CARDS_PATH, O_RDONLY);
+  HalFile file = Storage.open(CARDS_PATH, O_RDONLY);
   if (!file) {
     lastError_ = "Cannot open /.crosspoint/cards.json";
     return false;
