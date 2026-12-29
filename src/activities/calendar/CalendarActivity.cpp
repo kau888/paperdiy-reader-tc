@@ -233,7 +233,11 @@ void CalendarActivity::renderMonthView() {
   const auto events = CALENDAR_STORE.eventsForDate(year_, month_, day_, selLunar);
   const int maxDetailY = pageH - metrics.buttonHintsHeight - 6;
   const int line10 = renderer.getLineHeight(UI_10_FONT_ID);
-  if (!events.empty() && detailY + line10 <= maxDetailY) {
+  if (!CALENDAR_STORE.lastError().empty() && detailY + line10 <= maxDetailY) {
+    renderer.drawLine(pad + 6, detailY, pageW - pad - 6, detailY, true);
+    detailY += 5;
+    renderer.drawText(UI_10_FONT_ID, pad + 6, detailY, CALENDAR_STORE.lastError().c_str(), true, EpdFontFamily::BOLD);
+  } else if (!events.empty() && detailY + line10 <= maxDetailY) {
     renderer.drawLine(pad + 6, detailY, pageW - pad - 6, detailY, true);
     detailY += 5;
     for (const auto& ev : events) {

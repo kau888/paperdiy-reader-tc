@@ -107,10 +107,16 @@ bool CalendarStore::load() {
   }
   content.resize(static_cast<size_t>(bytesRead));
 
+  // Strip UTF-8 BOM (often added by Windows Notepad / editors).
+  if (content.size() >= 3 && static_cast<unsigned char>(content[0]) == 0xEF &&
+      static_cast<unsigned char>(content[1]) == 0xBB && static_cast<unsigned char>(content[2]) == 0xBF) {
+    content.erase(0, 3);
+  }
+
   JsonDocument doc;
   const DeserializationError err = deserializeJson(doc, content);
   if (err) {
-    lastError_ = std::string("JSON error: ") + err.c_str();
+    lastError_ = std::string("calendar.json error: ") + err.c_str();
     LOG_ERR("CAL", "Failed to parse %s: %s", EVENTS_PATH, err.c_str());
     return false;
   }
