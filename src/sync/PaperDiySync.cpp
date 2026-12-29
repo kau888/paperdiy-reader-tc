@@ -5,6 +5,7 @@
 #include <HalStorage.h>
 #include <Logging.h>
 #include <WiFi.h>
+#include <esp_sntp.h>
 
 #include <algorithm>
 #include <cstdio>
@@ -63,6 +64,23 @@ bool fetchToString(const std::string& url, std::string& out, size_t maxBytes) {
     return true;
   });
   return ok && !overflow && !out.empty();
+}
+
+// PaperDIY has no hardware RTC, so HalClock::syncFromNTP() returns false immediately.
+// Sync the ESP32 system clock directly via SNTP instead.
+bool syncSystemClockNtp(int maxWaitMs = 6000) {
+  if (WiFi.status() != WL_CONNECTED) return false;
+  configTzTime("UTC0", "pool.ntp.org", "time.nist.gov", "time.google.com");
+  const unsigned long start = millis();
+  while ((millis() - start) < static_cast<unsigned long>(maxWaitMs)) {
+    if (sntp_get_sync_status() == SNTP_SYNC_STATUS_COMPLETED || std::time(nullptr) >= 1700000000) {
+      timezones::applyToClock();
+      return true;
+    }
+    delay(100);
+  }
+  timezones::applyToClock();
+  return std::time(nullptr) >= 1700000000;
 }
 
 }  // namespace
@@ -141,7 +159,7 @@ bool syncDateOnBootIfNeeded() {
     return false;
   }
   timezones::applyToClock();
-  const bool ok = halClock.syncFromNTP();
+  const bool ok = syncSystemClockNtp();
   if (ok) {
     timezones::applyToClock();
   }
@@ -170,7 +188,7 @@ SyncReport runFullSync(const ProgressCallback& onProgress) {
   // 1. NTP Date / Time sync
   emit("Syncing date & time...");
   timezones::applyToClock();
-  report.timeOk = halClock.syncFromNTP();
+  report.timeOk = syncSystemClockNtp();
   if (report.timeOk) {
     timezones::applyToClock();
   }
